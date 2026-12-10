@@ -46,8 +46,8 @@ Nothing in this table is filled in until the transaction exists on-chain and `ve
 - Web faucet https://faucet.qday.info/en **(docs)**.
 
 So live demo invoices are sized in single-digit tUSD8 (e.g. 2.50 tUSD8), not 2,500.
-The 2,500 tUSD8 Apex Imports invoice exists as **labelled demo data**; a scaled live invoice
-proves the same flow on-chain.
+The challenge scenario (Apex Imports pays GlobalParts Ltd, INV-2026-001) is not seeded: the builder creates it
+in the app and pays a scaled amount live, so the full flow is proven on-chain.
 
 ## Local fork E2E (LOCAL FORK, not live evidence)
 

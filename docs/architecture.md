@@ -11,7 +11,7 @@ wagmi + injected wallet               features/payments    ──▶ lib/chain/v
   └─ tUSD8.transfer() ──────────────────────────────────────────────────────────────────────▶ Aevum
                                       features/reconciliation (pure rules engine)
                                       features/exceptions
-                                      features/assistant ──▶ lib/ai (provider interface) ──────▶ LLM (optional)
+                                      features/assistant (read-only tools; rules engine | Claude) ─▶ Anthropic API (optional)
                                       features/audit (append-only)
 ```
 
@@ -47,10 +47,12 @@ A **scanner** reads tUSD8 Transfer logs into approved supplier wallets (chunked 
 | `src/features/suppliers` | Supplier and approved-wallet services |
 | `src/features/invoices` | Invoices, approvals, derived balances |
 | `src/features/payments` | Payment attempts, pre-flight validation, verification orchestration |
-| `src/features/reconciliation` | Deterministic matching rules (pure, unit-tested) |
+| `src/features/reconciliation` | Deterministic matching rules (pure, unit-tested), idempotent ingestion, chain scanner (sync recovery, unmatched) |
+| `src/features/demo` | Labelled demo exception scenarios run through the real services on a fixture chain |
+| `src/features/overview` | Dashboard figures and the guided demo journey |
 | `src/features/exceptions` | Exception creation, status workflow, notes |
 | `src/features/audit` | Append-only audit log |
-| `src/features/assistant` | Read-only tools plus an LLM provider interface with a deterministic fallback |
+| `src/features/assistant` | Seven read-only tools, a deterministic rules provider, and an optional Claude provider (falls back to rules) |
 
 ## Trust boundaries
 

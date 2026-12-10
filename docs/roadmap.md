@@ -11,7 +11,7 @@ Priority: a reliable end-to-end verified payment beats feature count.
 | 4 | Approval → payment attempt → wallet transfer → verify → reconcile → invoice status | ✅ done on local fork; ⏳ live Aevum run by the builder |
 | 5 | Reconciliation rules (all outcomes), exception centre, sync-recovery scanner, UI redesign | ✅ done (local + fork; scanner also run read-only on live Aevum) |
 | 6 | AI assistant: read-only tools, provider interface, deterministic fallback | ✅ done (rules engine tested end to end; Claude provider tested with a stubbed client, not yet against the live API) |
-| 7 | QA, deploy (Vercel + Supabase), README, demo script, submission | ⏳ |
+| 7 | QA, deploy (Vercel + Supabase), README, demo script, submission | 🟡 README, demo script, deploy guide, Postgres QA done; ⏳ public repo, deploy, live in-app payment (need the builder) |
 
 ## Cut order if time runs short (cut last items first)
 1. Supporting document uploads on invoices

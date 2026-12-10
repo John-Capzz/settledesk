@@ -10,10 +10,10 @@ SettleDesk is MIT licensed (see [LICENSE](LICENSE)).
 
 > MIT License. Copyright (c) 2026 PQA Labs.
 
-The chunked log reader (`src/lib/chain/logs.ts`, when added) follows the same kit's `logs.ts`.
+The chunked log scan in `src/features/reconciliation/scanner.ts` follows the same kit's `logs.ts` (≤1,000-block windows).
 
 ## Dependencies
 
 Installed from npm, each under its own license: next, react, react-dom, viem, wagmi,
-@tanstack/react-query, zod, @electric-sql/pglite, postgres, tailwindcss (all MIT or Apache-2.0).
+@tanstack/react-query, zod, @electric-sql/pglite, postgres, @anthropic-ai/sdk, tailwindcss (all MIT or Apache-2.0).
 Run `npx license-checker --summary` for the full list.

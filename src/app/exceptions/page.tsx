@@ -6,6 +6,9 @@ import { db } from "@/lib/database/db";
 import { listExceptions } from "@/features/exceptions/service";
 import { demoScenariosLoaded } from "@/features/demo/scenarios";
 
+/** "Scan Aevum now" can page through many 1,000-block log windows. */
+export const maxDuration = 60;
+
 const FILTERS = [
   { key: "open", label: "Needs attention" },
   { key: "resolved", label: "Resolved" },

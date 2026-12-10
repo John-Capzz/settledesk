@@ -11,7 +11,8 @@ import { createDb, type Db } from "./driver";
 const g = globalThis as unknown as { __settledeskDb?: Promise<Db> };
 
 export function db(): Promise<Db> {
-  g.__settledeskDb ??= createDb(process.env.DATABASE_URL);
+  // Don't cache a failed connection: the next request retries.
+  g.__settledeskDb ??= createDb(process.env.DATABASE_URL).catch((e) => { g.__settledeskDb = undefined; throw e; });
   return g.__settledeskDb;
 }
 

@@ -7,6 +7,9 @@ import { askAssistant, configuredProvider } from "@/features/assistant";
 import { EXAMPLES } from "@/features/assistant/rules";
 import { DEFAULT_MODEL } from "@/features/assistant/claude";
 
+/** A Claude answer may take several tool rounds. */
+export const maxDuration = 60;
+
 const TOOL_LABEL: Record<string, string> = {
   get_overview: "Overview totals", get_invoice: "Invoice record", list_invoices: "Invoice list", list_exceptions: "Exception list",
   get_exception: "Exception record", list_suppliers: "Supplier list", verify_transaction: "Aevum transaction (live read)",

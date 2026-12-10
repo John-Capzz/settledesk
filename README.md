@@ -1,0 +1,120 @@
+# SettleDesk
+
+**Supplier payments in stablecoins, independently verified and reconciled on QDay Aevum Testnet.**
+
+Finance teams approve a supplier invoice, pay it in tUSD8 from their own wallet, and SettleDesk does the part that
+usually happens in a spreadsheet: it reads the transaction from Aevum itself, matches the token transfer to the
+invoice, updates the balance, and opens an exception for anything that doesn't add up (paid too little, too much,
+twice, to the wrong wallet, or not at all).
+
+> Testnet demonstration on QDay Aevum (chain 44005) with tUSD8 test tokens. No real money moves and there is no fiat
+> settlement or remittance.
+
+## The problem
+
+Stablecoin payouts are fast, but the back office still asks the same questions: *Did it actually arrive? Was it the
+right amount to the right wallet? Is this invoice settled? Who approved it?* A wallet saying "sent" is not an answer.
+SettleDesk treats every transaction hash as a claim and only trusts what the chain confirms.
+
+## What it does
+
+| | |
+|---|---|
+| **Payables workflow** | Suppliers with an approved Aevum wallet, invoices, maker-checker approval (the approver must be a different person), and re-approval if a supplier's wallet changes. |
+| **Pay from your own wallet** | Review & pay runs eight pre-flight checks (network, token, approved recipient, amount, balance…) and asks the connected browser wallet to sign a plain `tUSD8.transfer`. SettleDesk never holds keys and never requests token allowances. |
+| **Independent verification** | The server reads the receipt from Aevum over HTTPS: confirmed only after 3 confirmations and only from tUSD8 `Transfer` logs, not from `tx.from` or the wallet's word. Pending, not found or RPC errors are reported as *unknown*, never *failed*. |
+| **Deterministic reconciliation** | Exact, partial, overpayment, duplicate, wrong recipient (including a supplier's revoked former wallet), wrong token, reverted. Idempotent: re-processing the same transfer changes nothing. There is no "mark as paid" button anywhere. |
+| **Exception centre** | Every mismatch opens an exception with the chain evidence and a recommended action. Humans investigate, add notes and resolve with a written decision; overpayment, duplicate, wrong-recipient and unmatched exceptions can only be resolved by an approver. |
+| **Chain scanner** | "Scan Aevum now" reads tUSD8 transfers into supplier wallets in 1,000-block windows. It recovers payments whose hash never reached the app (application sync failure) and flags money from unknown payers (unmatched). |
+| **Read-only assistant** | Ask "Why isn't INV-2026-001 reconciled?" and get the cause and the next human step, with links to the records it read. A deterministic rules engine answers with no AI key; with `ANTHROPIC_API_KEY` set, Claude answers over the same read-only tools. It cannot pay, approve, change wallets or resolve anything. |
+| **Audit trail** | Every action is logged; a database trigger rejects any update or delete of the log. |
+
+## Evidence on Aevum
+
+| What | Result |
+|---|---|
+| Network | Chain id 44005, tUSD8 at `0x456569838f1d43009A91ebA4263147Afd7233483` with 6 decimals, checked live over RPC. |
+| Proof-of-life transfer signed by the builder's wallet | [`0x7d87f154…9704`](https://explorer-test.qday.info/tx/0x7d87f154183d032d9b3768dbf1294ff839c877ecdc2ca230fb855cb839719704), confirmed at block 5,335,802: 0.01 tUSD8, one `Transfer` log. Verified independently with `npm run verify-tx`. |
+| Full payment UI against Aevum's real tUSD8 contract | 14/14 browser steps on a local anvil fork of Aevum: exact payment, deliberate partial, wallet rejection, forced on-chain revert. |
+| Scanner against live Aevum | Read-only scan of live blocks completed (no transactions sent). |
+
+Every transaction in [docs/aevum-test.md](docs/aevum-test.md) was confirmed with the verifier before being recorded there.
+Demo scenarios are labelled **Demo** everywhere; their hashes and addresses are synthetic and never linked to the explorer.
+
+## Try it
+
+Requirements: Node.js 22+. A browser wallet (e.g. MetaMask) on Aevum Testnet with test tUSD8 from the
+[faucet](https://faucet.qday.info/en) is only needed to pay.
+
+```bash
+npm install
+npm run dev          # http://localhost:3000 (embedded Postgres in ./.data, no setup)
+```
+
+Then follow the **Demo journey** card on the Overview page. It walks the challenge scenario, *Apex Imports pays
+GlobalParts Ltd invoice INV-2026-001*, step by step: add the supplier and wallet, create and submit the invoice, switch
+identity (top right) to the approver, approve, pay, and watch verification and reconciliation happen.
+
+To see every exception type without spending test tokens: **Exceptions → Load demo scenarios**.
+To add more labelled demo suppliers and invoices: `npm run db:seed` (stop the dev server first).
+
+A step-by-step presenter script is in [docs/demo-script.md](docs/demo-script.md).
+
+### Configuration
+
+All optional for local use. See [.env.example](.env.example).
+
+| Variable | Purpose |
+|---|---|
+| `DATABASE_URL` | Postgres connection string (Supabase in production). Unset = embedded PGlite in `./.data`. |
+| `NEXT_PUBLIC_AEVUM_RPC_URL` | Aevum RPC (default `https://rpc-test.qday.info`). |
+| `MIN_CONFIRMATIONS` | Confirmations before a payment counts (default 3). |
+| `ANTHROPIC_API_KEY` | Enables Claude for the assistant. Unset = built-in rules engine. Server-side only. |
+| `ASSISTANT_PROVIDER`, `ASSISTANT_MODEL` | Force `rules` or `claude`; Claude model (default `claude-opus-5-5`). |
+
+Deployment (Vercel + Supabase): [docs/deploy.md](docs/deploy.md).
+
+## How it's built
+
+Next.js 16 (App Router, server actions) · TypeScript · Tailwind CSS 4 · viem + wagmi (injected wallet only) ·
+Postgres (PGlite locally, postgres.js + Supabase in production) · zod · Vitest + Playwright.
+
+```
+src/lib/chain                 Aevum config, RPC client, independent receipt verification
+src/features/payments         payment attempts, pre-flight, verification orchestration
+src/features/reconciliation   pure matching rules, idempotent ingestion, chain scanner
+src/features/exceptions       exception workflow (open → investigating → resolved → closed)
+src/features/assistant        read-only tools, rules engine, optional Claude provider
+src/features/audit            append-only audit log
+```
+
+Design choices and trade-offs are recorded in [docs/decisions.md](docs/decisions.md); the payment lifecycle and trust
+boundaries in [docs/architecture.md](docs/architecture.md).
+
+Money is always integer base units (`bigint` in code, `NUMERIC(78,0)` in the database). Chain reads are HTTP polling
+(Aevum has no WebSocket endpoint) and `eth_getLogs` is chunked at 1,000 blocks. No custom smart contract is needed:
+payments are direct ERC-20 transfers, which keeps the trust surface to the token contract itself.
+
+## Tests
+
+| Command | What it covers | Type |
+|---|---|---|
+| `npm test` | 74 unit and service tests: money, verification, reconciliation engine, payment lifecycle, scanner, exception workflow, demo scenarios, assistant | Simulated chain, in-memory Postgres |
+| `npm run test:live` | Chain id, token metadata, independent verification of a real transfer | Live Aevum, read-only |
+| `npm run test:pg` | Concurrent cold-start migrations, full scenarios and append-only audit on real Postgres (needs `TEST_PG_URL`) | Real Postgres |
+| `npm run test:e2e` | Browser journeys: payables workflow, exception centre, assistant (needs a running server, `BASE=…`) | Local browser |
+| `tests/e2e/stage4.ts` | Review & pay UI end to end on an anvil fork of Aevum (setup in [docs/aevum-test.md](docs/aevum-test.md)) | Local fork |
+| `npm run verify-tx -- 0x…` | Verify any Aevum transaction from the command line | Live, read-only |
+
+## Limitations
+
+- **Testnet only.** tUSD8 is a test token; nothing here moves real value.
+- **No authentication.** The identity switcher demonstrates roles and maker-checker controls (enforced on the server),
+  but anyone with the URL can switch. Supabase Auth is the intended upgrade; services already take an actor.
+- A registered wallet is an approved destination, not proof of the supplier's legal identity.
+- Faucet limits (about 5 tUSD8) keep live invoices small; larger amounts appear only in labelled demo data.
+
+## License
+
+MIT. Chain constants and the 1,000-block log window are adapted from the MIT-licensed
+[Aevum Starter Kit](https://github.com/qday-io/aevum-starter-kit); see [NOTICE.md](NOTICE.md).

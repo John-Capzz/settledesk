@@ -8,6 +8,8 @@ Read `docs/working-state.md` first; it is the source of truth for progress.
 - `npm test`: unit tests (SIMULATED, no network)
 - `npm run test:live`: read-only checks against the real Aevum RPC
 - `npm run verify-tx -- 0x<hash>`: independently verify any Aevum tx
+- `npm run test:pg` (with `TEST_PG_URL`): real-Postgres integration tests
+- `npm run test:e2e` (with a running server and `BASE`): browser journeys; `tests/e2e/stage4.ts` needs the anvil fork (docs/aevum-test.md)
 - `npx tsc --noEmit` and `npx next build` before claiming anything builds
 
 ## Rules

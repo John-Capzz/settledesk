@@ -1,7 +1,7 @@
 # Working state
 
-_Last updated: 2026-12-10, end of Stage 6 (not yet committed)._
-Deadline: 2026-12-11 08:00 UTC. Last commit: `e17d737` (Stage 5).
+_Last updated: 2026-12-10, Stage 7 in progress (not yet committed)._
+Deadline: 2026-12-11 08:00 UTC. Last commit: `bb38897` (Stage 6).
 
 ## Completed
 **Stages 1–3**: see git history and docs. Live proof-of-life tx `0x7d87…9704` verified.
@@ -30,6 +30,13 @@ pages (see `5347f3f`).
 - `features/reconciliation/queries.ts`: reconciliation read model, now shared by the page and the assistant (closes the Stage 5 gap).
 - Config: `ANTHROPIC_API_KEY`, `ASSISTANT_PROVIDER`, `ASSISTANT_MODEL` (see `.env.example`). Dependency: `@anthropic-ai/sdk`.
 
+**Stage 7: QA and launch prep (in progress)**
+- Deployment hardening: migrations serialised with `pg_advisory_xact_lock` (bootstrap included), failed DB connections
+  are not cached, clear errors for missing `DATABASE_URL` on Vercel and non-UTF8 databases, RLS on `schema_migrations`,
+  `maxDuration = 60` on `/exceptions` and `/assistant`.
+- `tests/integration/postgres.test.ts` (`npm run test:pg`), `npm run test:e2e` runs stages 3, 5, 6.
+- Docs: `README.md`, `docs/deploy.md`, `docs/demo-script.md`; stale claims fixed in aevum-test, architecture, NOTICE.
+
 ## Tested
 | Suite | Type | Result |
 |---|---|---|
@@ -42,14 +49,16 @@ pages (see `5347f3f`).
 | unit: assistant (13): tool surface is read-only, invalid input, demo hashes never hit the chain, rules answers, action refusal, Claude loop + fallback + refusal + linking with a stubbed client | LOCAL + SIMULATED | pass; **full suite 74 passed** (4 live skipped), run twice |
 | e2e stage6 (5 steps): hero question, link to invoice, example chip, action refused, live tx check of the proof tx | LOCAL browser + LIVE read-only | **5/5** (stage5 re-run 8/8 first) |
 | Claude provider against the real Anthropic API | | **not run**: no key configured |
+| test:pg on a real Postgres 17 (embedded-postgres, throwaway): 4 concurrent cold starts, demo scenarios, append-only audit, assistant | LOCAL real Postgres | **4/4** (before the lock fix, 2 of 4 cold starts failed: race found and fixed) |
+| App on real Postgres via `DATABASE_URL`: e2e stage3 + stage5 + stage6 | LOCAL browser | **22/22** |
 | `tsc`, `next build` | LOCAL | pass |
 
 ## Not done / known gaps
 - **Live Aevum payment through the app UI**: needs the builder's wallet (exact payment, then a deliberate partial).
-- Deploy, README, demo script: Stage 7.
+- Public GitHub repo, Vercel + Supabase deploy: need the builder's accounts and go-ahead.
 - Claude assistant path untested against the live API (needs a key). `npm audit` shows dev-only advisories in vitest deps; production audit is clean.
 - No real authentication (D9).
 
 ## Next concrete task
 1. Builder: review the redesign on http://localhost:3123, then the live run (exact + partial).
-2. Agent: Stage 7, QA, README, demo script, deploy (Vercel + Supabase need the builder's accounts).
+2. Builder: create Supabase + Vercel projects (docs/deploy.md); agent: publish the GitHub repo once approved.
