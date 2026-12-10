@@ -62,7 +62,9 @@ export async function ingestTransfer(
 /** Reconcile one ingested transfer against an invoice (locked by the caller). */
 export async function reconcileOne(
   q: Queryable, actor: Actor,
-  args: { verifiedTransferId: string; transfer: VerifiedTokenTransfer & { chainId: number; txHash: string }; invoiceId: string; attemptId?: string | null; approvedRecipient: string },
+  args: { verifiedTransferId: string; transfer: VerifiedTokenTransfer & { chainId: number; txHash: string }; invoiceId: string; attemptId?: string | null; approvedRecipient: string;
+    /** Payer recorded on the payment attempt; the Transfer event's `from` must match it. */
+    expectedPayer: string | null },
 ): Promise<ReconciledTransfer> {
   const done = await q.query(`select 1 from reconciliation_results where verified_transfer_id = $1`, [args.verifiedTransferId]);
   if (done.length) return { verifiedTransferId: args.verifiedTransferId, alreadyReconciled: true };
@@ -73,7 +75,7 @@ export async function reconcileOne(
   const decision = reconcileTransfer(
     { chainId: args.transfer.chainId, token: args.transfer.token, from: args.transfer.from, to: args.transfer.to, value: BigInt(args.transfer.value) },
     { reference: inv.reference, chainId: inv.chain_id, token: inv.token_address, amount: BigInt(inv.amount), settledBefore: BigInt(inv.settled_amount),
-      approvedRecipient: args.approvedRecipient, supplierWallets: wallets },
+      approvedRecipient: args.approvedRecipient, expectedPayer: args.expectedPayer, supplierWallets: wallets },
   );
 
   const [res] = await q.query<{ id: string }>(
@@ -83,7 +85,7 @@ export async function reconcileOne(
     [args.verifiedTransferId, args.attemptId ?? null, inv.id, decision.outcome, decision.expected, args.transfer.value,
       decision.applied, decision.excess, decision.explanation,
       JSON.stringify({ tx_hash: args.transfer.txHash, log_index: args.transfer.logIndex, from: args.transfer.from, to: args.transfer.to,
-        approved_recipient: args.approvedRecipient, settled_before: inv.settled_amount }), inv.is_demo],
+        approved_recipient: args.approvedRecipient, expected_payer: args.expectedPayer, settled_before: inv.settled_amount }), inv.is_demo],
   );
 
   if (decision.applied > 0n) {

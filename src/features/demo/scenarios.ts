@@ -28,6 +28,7 @@ function fixtureChain() {
   const reader: LogReader = {
     getChainId: async () => 44005,
     getBlockNumber: async () => 900_100n,
+    getBlockTimestamp: async () => BigInt(Math.floor(Date.now() / 1000)), // fixture blocks are "now"
     async getTransactionReceipt({ hash }) {
       const r = receipts.get(hash);
       if (!r || r === "missing") throw new TransactionReceiptNotFoundError({ hash });

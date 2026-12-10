@@ -10,13 +10,20 @@ const PAYER = "0x2E802a6216eE91624868F0C660156662ab223a14";
 
 const inv = (over: Partial<ObligationFacts> = {}): ObligationFacts => ({
   reference: "INV-2026-001", chainId: 44005, token: TUSD8_ADDRESS, amount: 2_500_000n, settledBefore: 0n,
-  approvedRecipient: SUPPLIER,
+  approvedRecipient: SUPPLIER, expectedPayer: PAYER,
   supplierWallets: [{ address: SUPPLIER, status: "active" }, { address: OLD, status: "revoked" }],
   ...over,
 });
 const tx = (value: bigint, to = SUPPLIER, token = TUSD8_ADDRESS, chainId = 44005) => ({ chainId, token, from: PAYER, to, value });
 
 describe("reconcileTransfer", () => {
+  it("a transfer whose event sender is not the recorded payer is unmatched and applies nothing", () => {
+    const d = reconcileTransfer({ ...tx(2_500_000n), from: STRANGER }, inv());
+    expect(d).toMatchObject({ outcome: "unmatched", applied: 0n, excess: 0n });
+    expect(d.exception?.type).toBe("unmatched_transfer");
+    expect(reconcileTransfer(tx(2_500_000n), inv({ expectedPayer: null })).outcome).toBe("unmatched");
+    expect(reconcileTransfer({ ...tx(2_500_000n), from: PAYER.toLowerCase() }, inv()).outcome).toBe("exact");
+  });
   it("exact match", () => {
     const d = reconcileTransfer(tx(2_500_000n), inv());
     expect(d).toMatchObject({ outcome: "exact", applied: 2_500_000n, excess: 0n });

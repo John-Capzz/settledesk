@@ -34,7 +34,17 @@ export interface TransferLog {
   args: { from: Address; to: Address; value: bigint };
 }
 
+/**
+ * Sync recovery matches a transfer to an attempt only if the transfer's block was produced after the attempt was
+ * created (minus a small clock-skew allowance) and within this window. A long-cancelled attempt must not absorb an
+ * unrelated later payment that happens to have the same payer, recipient and amount.
+ */
+export const RECOVERY_SKEW_MS = 5 * 60_000;
+export const RECOVERY_WINDOW_MS = 24 * 60 * 60_000;
+
 export interface LogReader extends ChainReader {
+  /** Block timestamp in seconds. */
+  getBlockTimestamp(blockNumber: bigint): Promise<bigint>;
   getLogs(args: { address: Address; event: typeof TRANSFER; args: { to: Address[] }; fromBlock: bigint; toBlock: bigint }): Promise<TransferLog[]>;
 }
 
@@ -45,6 +55,7 @@ export function chainLogReader(client: PublicClient): LogReader {
     getBlockNumber: () => client.getBlockNumber(),
     getTransactionReceipt: (a) => client.getTransactionReceipt(a),
     getTransaction: (a) => client.getTransaction(a),
+    getBlockTimestamp: async (blockNumber) => (await client.getBlock({ blockNumber })).timestamp,
     async getLogs({ address, event, args, fromBlock, toBlock }) {
       const logs = await client.getLogs({ address, event, args, fromBlock, toBlock, strict: true });
       return logs.flatMap((l) => l.transactionHash && l.blockNumber !== null && l.blockHash && l.logIndex !== null
@@ -139,13 +150,21 @@ async function handleLog(
     from: transfer.from, to: transfer.to, amount: transfer.value, token: TUSD8_ADDRESS, chain_id: AEVUM_CHAIN_ID,
   };
 
+  // Network I/O outside the transaction: when the transfer happened, for the recovery time window.
+  const blockTime = new Date(Number(await reader.getBlockTimestamp(log.blockNumber)) * 1000);
+
   await db.tx(async (q) => {
     // 2. Application synchronization failure: an attempt for exactly this payment that never recorded its hash.
-    const candidates = await q.query<{ id: string; invoice_id: string; supplier_id: string; recipient_address: string; status: string; is_demo: boolean }>(
-      `select id, invoice_id, supplier_id, recipient_address, status, is_demo from payment_attempts
+    //    Same workspace, payer (Transfer event `from`), approved recipient and amount; no hash yet; created shortly
+    //    before the transfer. More than one candidate = ambiguous: never guess, keep it unmatched.
+    const candidates = await q.query<{ id: string; invoice_id: string; supplier_id: string; recipient_address: string; payer_address: string; status: string; is_demo: boolean }>(
+      `select id, invoice_id, supplier_id, recipient_address, payer_address, status, is_demo from payment_attempts
        where tx_hash is null and status in ('initiated','cancelled') and lower(recipient_address) = lower($1)
          and lower(payer_address) = lower($2) and amount = $3 and workspace_id = $4
-       order by created_at desc`, [transfer.to, transfer.from, transfer.value, wallet.workspace_id]);
+         and created_at <= $5::timestamptz + make_interval(secs => $6::int)
+         and created_at >= $5::timestamptz - make_interval(secs => $7::int)
+       order by created_at desc`,
+      [transfer.to, transfer.from, transfer.value, wallet.workspace_id, blockTime.toISOString(), RECOVERY_SKEW_MS / 1000, RECOVERY_WINDOW_MS / 1000]);
     if (candidates.length === 1) {
       const c = candidates[0]!;
       const ev: TxEvidence = {
@@ -158,7 +177,7 @@ async function handleLog(
            error = 'Recovered from chain: the application never recorded this transaction hash' where id = $1`,
         [c.id, hash, JSON.stringify(ev)]);
       const vt = await ingestTransfer(q, { ...transfer, blockNumber: log.blockNumber.toString(), blockHash: log.blockHash }, "scanner", c.is_demo);
-      const r = await reconcileOne(q, actor, { verifiedTransferId: vt, transfer, invoiceId: c.invoice_id, attemptId: c.id, approvedRecipient: c.recipient_address });
+      const r = await reconcileOne(q, actor, { verifiedTransferId: vt, transfer, invoiceId: c.invoice_id, attemptId: c.id, approvedRecipient: c.recipient_address, expectedPayer: c.payer_address });
       await openException(q, actor, {
         type: "application_sync_failure", severity: "medium",
         title: "Payment confirmed on-chain but missing in SettleDesk",

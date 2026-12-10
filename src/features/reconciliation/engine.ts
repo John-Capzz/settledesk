@@ -42,6 +42,11 @@ export interface ObligationFacts {
   settledBefore: bigint;
   /** Recipient snapshot on the approval that authorised payment. */
   approvedRecipient: string;
+  /**
+   * The payer wallet recorded on the payment attempt. A transfer counts only if the ERC-20 Transfer EVENT's `from`
+   * equals it (never the transaction's top-level sender). null = no payer on record, so nothing can be attributed.
+   */
+  expectedPayer: string | null;
   /** Every wallet ever registered for the supplier (active and revoked), for better explanations. */
   supplierWallets: { address: string; status: "active" | "revoked" }[];
 }
@@ -71,6 +76,21 @@ export function reconcileTransfer(t: TransferFacts, o: ObligationFacts): Decisio
         type: "unmatched_transfer", severity: "high", title: `Wrong token for ${o.reference}`,
         description: `A confirmed transfer linked to ${o.reference} was not tUSD8 on Aevum Testnet.`,
         recommendedAction: "Confirm with the payer what was sent. Pay the invoice in tUSD8; arrange return of the wrong asset off-platform if needed.",
+      },
+    };
+  }
+
+  // Attribution: only the recorded payer's own transfers can settle this payment attempt.
+  if (!o.expectedPayer || !eq(t.from, o.expectedPayer)) {
+    return {
+      ...base, outcome: "unmatched",
+      explanation: `${formatToken(t.value)} from ${t.from} to ${t.to} appears in the transaction for ${o.reference}, but this payment was ` +
+        `recorded from ${o.expectedPayer ?? "an unknown wallet"}. A transfer from a different payer is not counted toward the invoice. Nothing applied.`,
+      exception: {
+        type: "unmatched_transfer", severity: "high", title: `Transfer from a different payer in the payment for ${o.reference}`,
+        description: `The transaction attached to this payment contains a verified tUSD8 transfer of ${formatToken(t.value)} from ${t.from} ` +
+          `to ${t.to}. The payment attempt was recorded from ${o.expectedPayer ?? "an unknown wallet"}, so this transfer was not applied to ${o.reference}.`,
+        recommendedAction: "Find out who sent it and why. If it was meant to settle this invoice, record that decision in the resolution note. SettleDesk will not count it automatically.",
       },
     };
   }

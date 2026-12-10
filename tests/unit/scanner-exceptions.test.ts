@@ -6,7 +6,7 @@ import { DEMO_ACTORS } from "@/lib/actor";
 import { TRANSFER_TOPIC, TUSD8_ADDRESS } from "@/lib/chain/aevum";
 import { createSupplier } from "@/features/suppliers/service";
 import { approveInvoice, createInvoice, getInvoice, submitForApproval } from "@/features/invoices/service";
-import { attachTxHash, preparePayment, processAttempt } from "@/features/payments/service";
+import { attachTxHash, cancelAttempt, preparePayment, processAttempt } from "@/features/payments/service";
 import { scanSupplierTransfers, type LogReader, type TransferLog } from "@/features/reconciliation/scanner";
 import { addExceptionNote, changeExceptionStatus, listExceptions } from "@/features/exceptions/service";
 
@@ -16,6 +16,8 @@ const SUPPLIER = "0xDe862cE5e397c95D35d0aCb395538ee9b53f760C";
 const STRANGER = "0x7777777777777777777777777777777777777777";
 
 const logs: TransferLog[] = [];
+/** Block → timestamp (s); blocks not listed are "now". */
+const blockTimes = new Map<bigint, bigint>();
 const receipts = new Map<string, { to: string; value: bigint; from: string }>();
 let h = 0;
 const hash = () => ("0x" + (0xabc000 + ++h).toString(16).padStart(64, "0")) as Hex;
@@ -24,6 +26,7 @@ const BH = ("0x" + "ee".repeat(32)) as Hex;
 const reader: LogReader = {
   getChainId: async () => 44005,
   getBlockNumber: async () => 5000n,
+  getBlockTimestamp: async (b) => blockTimes.get(b) ?? BigInt(Math.floor(Date.now() / 1000)),
   async getLogs({ args, fromBlock, toBlock }) {
     const want = args.to.map((a) => a.toLowerCase());
     return logs.filter((l) => l.blockNumber >= fromBlock && l.blockNumber <= toBlock && want.includes(l.args.to.toLowerCase()));
@@ -108,6 +111,54 @@ describe("chain scanner", () => {
     const r = await scanSupplierTransfers(db, reader, { fromBlock: 4150n });
     expect(r.attemptsFinalised).toBe(1);
     expect((await getInvoice(db, id))!.status).toBe("paid");
+  });
+
+  const attemptState = (id: string) => db.query<{ status: string; tx_hash: string | null }>(`select status, tx_hash from payment_attempts where id = $1`, [id]);
+
+  it("does not recover into a cancelled attempt from long before the transfer (unrelated later payment)", async () => {
+    const id = await approved("INV-OLD-CANCEL", "1.30");
+    const plan = await preparePayment(db, operator, id, { payer: PAYER });
+    await cancelAttempt(db, operator, plan.attemptId, "User rejected in wallet");
+    await db.query(`update payment_attempts set created_at = now() - interval '3 days' where id = $1`, [plan.attemptId]);
+    chainTransfer(PAYER, SUPPLIER, 1_300_000n, 4300n); // same payer, recipient and amount, but today
+    const r = await scanSupplierTransfers(db, reader, { fromBlock: 4290n });
+    expect(r).toMatchObject({ syncRecovered: 0, unmatched: 1 });
+    expect(await attemptState(plan.attemptId)).toEqual([{ status: "cancelled", tx_hash: null }]);
+    expect((await getInvoice(db, id))!.settled_amount).toBe("0");
+  });
+
+  it("does not recover a transfer made before the attempt existed", async () => {
+    const id = await approved("INV-BEFORE", "1.35");
+    const plan = await preparePayment(db, operator, id, { payer: PAYER });
+    blockTimes.set(4310n, BigInt(Math.floor(Date.now() / 1000) - 2 * 3600)); // two hours before the attempt
+    chainTransfer(PAYER, SUPPLIER, 1_350_000n, 4310n);
+    const r = await scanSupplierTransfers(db, reader, { fromBlock: 4305n });
+    expect(r).toMatchObject({ syncRecovered: 0, unmatched: 1 });
+    expect(await attemptState(plan.attemptId)).toEqual([{ status: "initiated", tx_hash: null }]);
+    expect((await getInvoice(db, id))!.settled_amount).toBe("0");
+  });
+
+  it("two equally good candidate attempts: does not guess, keeps the transfer unmatched", async () => {
+    const a = await approved("INV-AMBIG-1", "1.40");
+    const b = await approved("INV-AMBIG-2", "1.40");
+    const pa = await preparePayment(db, operator, a, { payer: PAYER });
+    const pb = await preparePayment(db, operator, b, { payer: PAYER });
+    chainTransfer(PAYER, SUPPLIER, 1_400_000n, 4320n);
+    const r = await scanSupplierTransfers(db, reader, { fromBlock: 4315n });
+    expect(r).toMatchObject({ syncRecovered: 0, unmatched: 1 });
+    expect(await attemptState(pa.attemptId)).toEqual([{ status: "initiated", tx_hash: null }]);
+    expect(await attemptState(pb.attemptId)).toEqual([{ status: "initiated", tx_hash: null }]);
+    const [res] = await db.query<{ explanation: string }>(`select explanation from reconciliation_results where outcome = 'unmatched' order by created_at desc limit 1`);
+    expect(res!.explanation).toMatch(/Matches 2 unsent payment attempts/);
+  });
+
+  it("a transfer from an unrelated payer is never attached to an attempt", async () => {
+    const id = await approved("INV-UNRELATED", "1.45");
+    const plan = await preparePayment(db, operator, id, { payer: PAYER });
+    chainTransfer(STRANGER, SUPPLIER, 1_450_000n, 4330n); // same amount and recipient, different payer
+    const r = await scanSupplierTransfers(db, reader, { fromBlock: 4325n });
+    expect(r).toMatchObject({ syncRecovered: 0, unmatched: 1 });
+    expect(await attemptState(plan.attemptId)).toEqual([{ status: "initiated", tx_hash: null }]);
   });
 
   it("stores a cursor so the next scan continues where it stopped", async () => {

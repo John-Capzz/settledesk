@@ -241,7 +241,9 @@ export async function processAttempt(db: Db, reader: ChainReader, attemptId: str
         const supplierWallets = (await q.query<{ address: string }>(`select lower(address) as address from supplier_wallets where supplier_id=$1`, [a.supplier_id]))
           .map((w) => w.address);
         const payer = a.payer_address?.toLowerCase();
-        // Only transfers this payment plausibly made: from the payer, or into one of this supplier's wallets.
+        // Transfers this payment plausibly involves: from the payer, or into one of this supplier's wallets. Each is
+        // reconciled on its own; the engine applies only those whose Transfer event comes from the recorded payer and
+        // goes to the approved recipient. Others keep their evidence and open an exception.
         const relevant = ev.transfers.filter((t) => t.from.toLowerCase() === payer || supplierWallets.includes(t.to.toLowerCase()));
         const outcomes: Outcome[] = [];
         const explanations: string[] = [];
@@ -265,7 +267,7 @@ export async function processAttempt(db: Db, reader: ChainReader, attemptId: str
           const vtId = await ingestTransfer(q, { ...t, chainId: ev.chainId, txHash: a.tx_hash!, blockNumber: ev.blockNumber!, blockHash: ev.blockHash }, "attempt", a.is_demo);
           const r = await reconcileOne(q, actor, {
             verifiedTransferId: vtId, transfer: { ...t, chainId: ev.chainId, txHash: a.tx_hash! },
-            invoiceId: a.invoice_id, attemptId, approvedRecipient: a.recipient_address,
+            invoiceId: a.invoice_id, attemptId, approvedRecipient: a.recipient_address, expectedPayer: a.payer_address,
           });
           if (r.decision) { outcomes.push(r.decision.outcome); explanations.push(r.decision.explanation); }
         }
