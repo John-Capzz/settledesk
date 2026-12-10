@@ -176,3 +176,13 @@ describe("action guardrail", () => {
     expect(a.text).toMatch(/I can't do that\. The assistant is read-only/);
   });
 });
+
+describe("transaction guardrail", () => {
+  it("answers tx-hash questions from the verifier, without an LLM", async () => {
+    const { GroqProvider } = await import("@/features/assistant/groq");
+    const { f, bodies } = stubFetch([]);
+    const a = await askAssistant(`Check 0x${"ab".repeat(32)}`, ctx(), new GroqProvider("m", "k", f));
+    expect(bodies).toHaveLength(0);
+    expect(a.provider).toBe("rules");
+  });
+});

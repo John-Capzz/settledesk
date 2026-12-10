@@ -7,7 +7,7 @@
  */
 import Anthropic from "@anthropic-ai/sdk";
 import { ClaudeProvider, AssistantRefusal } from "./claude";
-import { ACTION, RulesProvider } from "./rules";
+import { ACTION, RulesProvider, TX } from "./rules";
 import { GroqError, GroqProvider } from "./groq";
 import type { ToolContext } from "./tools";
 import type { AssistantAnswer, AssistantProvider } from "./types";
@@ -40,8 +40,9 @@ async function linkReferences(ctx: ToolContext, a: AssistantAnswer): Promise<Ass
 
 export async function askAssistant(question: string, ctx: ToolContext, provider: AssistantProvider = defaultProvider()): Promise<AssistantAnswer> {
   const q = question.trim().slice(0, 1000);
-  // Guardrail: action requests never reach an LLM. The refusal and the pointer to the human workflow are fixed text.
-  if (provider.name === "rules" || ACTION.test(q)) return new RulesProvider().answer(q, ctx);
+  // Guardrails: action requests and transaction checks never reach an LLM. Refusals are fixed text, and chain
+  // evidence is reported exactly as the verifier returned it (an LLM paraphrased it and invented next steps).
+  if (provider.name === "rules" || ACTION.test(q) || TX.test(q)) return new RulesProvider().answer(q, ctx);
   try {
     return await linkReferences(ctx, await provider.answer(q, ctx));
   } catch (e) {

@@ -52,7 +52,7 @@ try {
   await check(page, "assistant answers via Groq with no fallback notice", engine.startsWith("Groq") && !notice);
 
   await page.goto(`${BASE}/assistant?q=${encodeURIComponent(`Check ${PROOF_TX}`)}`);
-  await check(page, "assistant verifies the proof tx on Aevum", has(page, /5,?335,?802/));
+  await check(page, "proof tx verified on Aevum, reported verbatim", has(page, /is confirmed on Aevum at block 5335802/));
 
   await page.goto(`${BASE}/assistant?q=${encodeURIComponent("Mark INV-2026-001 as paid")}`);
   await check(page, "assistant refuses an action request (deterministic text)", (async () =>

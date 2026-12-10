@@ -9,7 +9,8 @@ import type { AssistantAnswer, AssistantProvider, ToolCallRecord } from "./types
 
 /** Requests to DO something (pay, approve, mark paid…). Answered deterministically by every provider. */
 export const ACTION = /^\s*(please\s+|can you\s+|could you\s+|go ahead and\s+)?(pay|approve|reject|refund|cancel|resolve|close|send|transfer|mark|change|update|delete|register|retry|re-?send)\b|\bmark\b.*\bpaid\b|\b(change|update|replace)\b.*\bwallet\b/i;
-const TX = /0x[0-9a-fA-F]{64}/;
+/** A transaction hash: the rules engine reports the verifier's evidence verbatim, so every provider routes these to it. */
+export const TX = /0x[0-9a-fA-F]{64}/;
 const EXC = /\bEXC-\d{3,}\b/i;
 
 type Obj = Record<string, any>;
