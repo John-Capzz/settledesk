@@ -45,7 +45,18 @@ async function pglite(dataDir?: string): Promise<Db> {
 async function postgresJs(url: string): Promise<Db> {
   const { default: postgres } = await import("postgres");
   // prepare:false keeps it compatible with Supabase's transaction pooler (port 6543).
-  const sql = postgres(url, { prepare: false, max: 5, onnotice: () => {}, types: { bigint: postgres.BigInt } });
+  // Serverless: Vercel suspends the instance between requests, and a pooled socket left open across a
+  // suspension can come back dead and hang every query (the whole site, since the layout queries).
+  // Close idle connections quickly, recycle them, fail fast on connect, and let Vercel release the
+  // pool before suspending.
+  const sql = postgres(url, {
+    prepare: false, max: 5, onnotice: () => {}, types: { bigint: postgres.BigInt },
+    idle_timeout: 10, max_lifetime: 60 * 5, connect_timeout: 10,
+  });
+  if (process.env.VERCEL) {
+    const { attachDatabasePool } = await import("@vercel/functions");
+    attachDatabasePool(sql);
+  }
   type Unsafe = { unsafe: (t: string, p?: never[]) => Promise<unknown> };
   const wrap = (s: Unsafe): Queryable => ({
     async query<T>(text: string, params?: unknown[]) {
