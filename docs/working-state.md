@@ -68,6 +68,9 @@ pages (see `5347f3f`).
 | e2e accounts (26): landing, signup ×3 roles, tour, numbering, submit/approve without freeze, login, invite, portal isolation, demo switch, mobile menu | LOCAL browser, prod build | **26/26** (twice, fresh and populated DB) |
 | e2e stage3 / stage5 / stage6 after the auth change | LOCAL browser, prod build | **9/9, 8/8, 5/5** |
 | e2e stage4 payment UI on a fresh anvil fork | LOCAL FORK | **14/14** |
+| Production after accounts deploy (`6aa6bf4`): dashboard/invoice pages hung (postgres.js pipelining via pooler) | LIVE | found; fixed in `ea56b3a` (D18) |
+| Production after `ea56b3a`: dashboard, 3 invoice pages, lists ×3 rounds | LIVE | all 200 in 0.8–2.1 s |
+| Production smoke (now includes landing + Try the demo) | LIVE | **13/13**, twice |
 
 ## Not done / known gaps
 - **Live Aevum payment through the app UI**: needs the builder's wallet (exact payment, then a deliberate partial).

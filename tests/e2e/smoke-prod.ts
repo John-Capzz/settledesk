@@ -19,7 +19,8 @@ async function check(page: Page, name: string, cond: boolean | Promise<boolean>)
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/prod-${String(step).padStart(2, "0")}.png`, fullPage: true });
   if (!ok) process.exitCode = 1;
 }
-const has = (page: Page, text: string | RegExp) => page.getByText(text).first().isVisible().catch(() => false);
+// Waits up to 15 s: production streams pages, so content can arrive after the load event.
+const has = (page: Page, text: string | RegExp) => page.getByText(text).first().waitFor({ timeout: 15000 }).then(() => true, () => false);
 
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1360, height: 900 } });
