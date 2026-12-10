@@ -1,7 +1,7 @@
 # Working state
 
-_Last updated: 2026-12-10 ~07:15 UTC, end of Stage 5 (not yet committed)._
-Deadline: 2026-12-11 08:00 UTC. Last commit: `5347f3f` (Stage 4).
+_Last updated: 2026-12-10, end of Stage 6 (not yet committed)._
+Deadline: 2026-12-11 08:00 UTC. Last commit: `e17d737` (Stage 5).
 
 ## Completed
 **Stages 1–3**: see git history and docs. Live proof-of-life tx `0x7d87…9704` verified.
@@ -22,6 +22,14 @@ pages (see `5347f3f`).
 - Redesign (D13): top nav, Overview with demo-journey checklist, invoice stepper and next-step card, new tokens and components.
   `Addr`/`TxLink` take `demo` and render synthetic values as plain text.
 
+**Stage 6: read-only assistant** (D15)
+- `features/assistant/`: `tools.ts` (7 read-only tools + `diagnoseInvoice`), `rules.ts` (deterministic provider),
+  `claude.ts` (optional Claude tool loop), `index.ts` (provider choice, fallback, reference linking).
+- `/assistant`: question box, example chips, answer with linked references and "Looked at" list, engine panel.
+  The Overview hero question box posts here.
+- `features/reconciliation/queries.ts`: reconciliation read model, now shared by the page and the assistant (closes the Stage 5 gap).
+- Config: `ANTHROPIC_API_KEY`, `ASSISTANT_PROVIDER`, `ASSISTANT_MODEL` (see `.env.example`). Dependency: `@anthropic-ai/sdk`.
+
 ## Tested
 | Suite | Type | Result |
 |---|---|---|
@@ -31,14 +39,17 @@ pages (see `5347f3f`).
 | e2e stage5 (8 steps): load scenarios, list, evidence without explorer links, operator refused, approver resolves, invoice paid, audit | LOCAL browser | **8/8** |
 | "Scan Aevum now" on the fork: 2 transfers found, 2 already known (adapter + idempotency) | LOCAL FORK | pass |
 | "Scan Aevum now" against **live** Aevum RPC (read-only): blocks 5,337,227–5,337,439, 0 transfers | LIVE read-only | pass |
+| unit: assistant (13): tool surface is read-only, invalid input, demo hashes never hit the chain, rules answers, action refusal, Claude loop + fallback + refusal + linking with a stubbed client | LOCAL + SIMULATED | pass; **full suite 74 passed** (4 live skipped), run twice |
+| e2e stage6 (5 steps): hero question, link to invoice, example chip, action refused, live tx check of the proof tx | LOCAL browser + LIVE read-only | **5/5** (stage5 re-run 8/8 first) |
+| Claude provider against the real Anthropic API | | **not run**: no key configured |
 | `tsc`, `next build` | LOCAL | pass |
 
 ## Not done / known gaps
 - **Live Aevum payment through the app UI**: needs the builder's wallet (exact payment, then a deliberate partial).
-- AI assistant: Stage 6 (`/assistant` placeholder; Overview prompt posts `/assistant?q=`). Deploy, README, demo script: Stage 7.
+- Deploy, README, demo script: Stage 7.
+- Claude assistant path untested against the live API (needs a key). `npm audit` shows dev-only advisories in vitest deps; production audit is clean.
 - No real authentication (D9).
-- `/reconciliation` page runs its own SQL query (should move into `features/`).
 
 ## Next concrete task
 1. Builder: review the redesign on http://localhost:3123, then the live run (exact + partial).
-2. Agent: Stage 6, AI assistant (read-only tools, provider interface, deterministic fallback).
+2. Agent: Stage 7, QA, README, demo script, deploy (Vercel + Supabase need the builder's accounts).

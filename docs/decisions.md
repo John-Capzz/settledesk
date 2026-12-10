@@ -74,3 +74,16 @@ With about 5 faucet tUSD8, overpayment, duplicate, wrong recipient, sync failure
 Fixture hashes and addresses are synthetic, rendered as plain text (never explorer links), and never described as Aevum evidence.
 Resolving an exception records a human decision and never moves money. Blocking types (overpayment, duplicate, wrong
 recipient, unmatched) need an approver and a written note.
+
+### D15. Read-only assistant: rules engine by default, Claude optional (Stage 6)
+`features/assistant/` defines one provider interface and seven READ-ONLY tools (overview, invoice, invoice list,
+exception, exception list, suppliers, live transaction check). No tool can write; the tool list is asserted in tests.
+- **Rules engine (default, no key):** recognises invoice/exception references, tx hashes and a few topics, calls the
+  tools and answers from templates, built on a deterministic `diagnoseInvoice` (status, cause, next human step).
+  It refuses action requests and says where a person does them.
+- **Claude (optional, `ANTHROPIC_API_KEY`):** a manual tool loop on our server over the same tools (Messages API,
+  `claude-opus-5-5`, strict tool schemas, effort `medium`, server-side refusal fallback `fallbacks: "default"`).
+  Not Managed Agents: the tools must read this app's database in-process, and the loop is short.
+  Any Claude failure or refusal falls back to the rules engine with a visible notice, so the assistant always answers.
+- Answers show which records were read, link every invoice/exception they mention, and render as plain text (no model HTML).
+- Synthetic demo hashes are never sent to the chain or described as Aevum evidence.
