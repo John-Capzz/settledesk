@@ -69,3 +69,12 @@ On the same fork, the Stage 5 scanner read 2 tUSD8 transfers into supplier walle
 ## Live read-only scan (Stage 5)
 "Scan Aevum now" against https://rpc-test.qday.info: scanned blocks 5,337,227–5,337,439 (chunked `eth_getLogs`
 on the tUSD8 Transfer event, filtered to registered supplier wallets), 0 transfers. Read-only; no transaction sent.
+
+## Production deployment (LIVE, 2026-12-10)
+
+https://settledesk-five.vercel.app (Vercel + Supabase Postgres, `GROQ_API_KEY` set).
+`tests/e2e/smoke-prod.ts` → **12/12**: every page renders; `/api/verify` confirms the proof tx (block 5,335,802), returns
+`not_found` for an unknown hash and 400 for a malformed one; "Scan Aevum now" completes against live Aevum; the assistant
+answers via Groq (`openai/gpt-oss-120b`); action requests get the deterministic refusal; no client-side errors.
+Labelled demo exception scenarios loaded once on production (Exceptions → Load demo scenarios).
+Live in-app payment of INV-2026-001: **pending** (builder's wallet).

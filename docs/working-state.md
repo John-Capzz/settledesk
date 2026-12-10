@@ -1,7 +1,7 @@
 # Working state
 
-_Last updated: 2026-12-10, Stage 7 in progress (not yet committed)._
-Deadline: 2026-12-11 08:00 UTC. Last commit: `bb38897` (Stage 6).
+_Last updated: 2026-12-10, Stage 7: deployed; live in-app payment pending._
+Deadline: 2026-12-11 08:00 UTC. Live: https://settledesk-five.vercel.app · Repo: https://github.com/John-Capzz/settledesk
 
 ## Completed
 **Stages 1–3**: see git history and docs. Live proof-of-life tx `0x7d87…9704` verified.
@@ -51,14 +51,17 @@ pages (see `5347f3f`).
 | Claude provider against the real Anthropic API | | **not run**: no key configured |
 | test:pg on a real Postgres 17 (embedded-postgres, throwaway): 4 concurrent cold starts, demo scenarios, append-only audit, assistant | LOCAL real Postgres | **4/4** (before the lock fix, 2 of 4 cold starts failed: race found and fixed) |
 | App on real Postgres via `DATABASE_URL`: e2e stage3 + stage5 + stage6 | LOCAL browser | **22/22** |
+| Production smoke (`tests/e2e/smoke-prod.ts`) on https://settledesk-five.vercel.app | LIVE | **12/12** |
+| Groq assistant on production, 4 questions on demo data | LIVE | grounded answers; rate limit → rules fallback observed and handled |
+| Unit suite after Groq + guardrails | LOCAL | **80 passed** |
 | `tsc`, `next build` | LOCAL | pass |
 
 ## Not done / known gaps
 - **Live Aevum payment through the app UI**: needs the builder's wallet (exact payment, then a deliberate partial).
-- Public GitHub repo, Vercel + Supabase deploy: need the builder's accounts and go-ahead.
+- Groq free tier ≈ 8K tokens/min: rapid consecutive questions fall back to the rules engine (with a notice).
 - Claude assistant path untested against the live API (needs a key). `npm audit` shows dev-only advisories in vitest deps; production audit is clean.
 - No real authentication (D9).
 
 ## Next concrete task
-1. Builder: review the redesign on http://localhost:3123, then the live run (exact + partial).
-2. Builder: create Supabase + Vercel projects (docs/deploy.md); agent: publish the GitHub repo once approved.
+1. Builder: test on production (exact payment of INV-2026-001 + deliberate partial), send tx hashes.
+2. Agent: verify hashes with verify-tx, record them in README + aevum-test; then the demo video/script.
