@@ -165,3 +165,14 @@ describe("groq provider (stubbed fetch, no network)", () => {
     expect(a.text).toMatch(/partially paid/);
   });
 });
+
+describe("action guardrail", () => {
+  it("never sends an action request to an LLM provider", async () => {
+    const { GroqProvider } = await import("@/features/assistant/groq");
+    const { f, bodies } = stubFetch([]);
+    const a = await askAssistant("Mark INV-2026-001 as paid", ctx(), new GroqProvider("m", "k", f));
+    expect(bodies).toHaveLength(0);
+    expect(a.provider).toBe("rules");
+    expect(a.text).toMatch(/I can't do that\. The assistant is read-only/);
+  });
+});
