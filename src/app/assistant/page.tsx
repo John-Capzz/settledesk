@@ -6,6 +6,7 @@ import { aevumClient } from "@/lib/chain/client";
 import { askAssistant, configuredProvider } from "@/features/assistant";
 import { EXAMPLES } from "@/features/assistant/rules";
 import { DEFAULT_MODEL } from "@/features/assistant/claude";
+import { GROQ_DEFAULT_MODEL } from "@/features/assistant/groq";
 
 /** A Claude answer may take several tool rounds. */
 export const maxDuration = 60;
@@ -71,7 +72,7 @@ export default async function AssistantPage({ searchParams }: { searchParams: Pr
                 </div>
               )}
               <div className="mt-5 border-t border-line pt-3 text-[12.5px] text-muted">
-                <span className="font-medium text-text">{answer.provider === "claude" ? `Claude (${answer.model})` : "Rules engine"}</span>
+                <span className="font-medium text-text">{answer.provider === "claude" ? `Claude (${answer.model})` : answer.provider === "groq" ? `Groq (${answer.model})` : "Rules engine"}</span>
                 {" · "}
                 {answer.toolCalls.length
                   ? <>Looked at: {answer.toolCalls.map((c, i) => <span key={i}>{i > 0 && ", "}{TOOL_LABEL[c.name] ?? c.name}{c.input && typeof c.input === "object" && Object.values(c.input as object).filter((v) => typeof v === "string").length ? ` (${Object.values(c.input as object).filter((v) => typeof v === "string").join(", ")})` : ""}{!c.ok && " (failed)"}</span>)}</>
@@ -85,9 +86,11 @@ export default async function AssistantPage({ searchParams }: { searchParams: Pr
         <div className="grid content-start gap-6">
           <Card title="How it answers">
             <dl className="grid gap-3 text-sm">
-              <div><dt className="font-medium">Engine</dt><dd className="text-muted">{mode === "claude"
+              <div><dt className="font-medium">Engine</dt><dd className="text-muted">{mode === "groq"
+                ? <>Groq ({process.env.ASSISTANT_MODEL || GROQ_DEFAULT_MODEL}) over read-only tools. Falls back to the rules engine if Groq is unavailable.</>
+                : mode === "claude"
                 ? <>Claude ({process.env.ASSISTANT_MODEL || DEFAULT_MODEL}) over read-only tools. Falls back to the rules engine if Claude is unavailable.</>
-                : <>Built-in rules engine: deterministic, no AI key needed. Add <code className="rounded bg-canvas px-1 text-xs">ANTHROPIC_API_KEY</code> on the server to use Claude.</>}</dd></div>
+                : <>Built-in rules engine: deterministic, no AI key needed. Add <code className="rounded bg-canvas px-1 text-xs">GROQ_API_KEY</code> or <code className="rounded bg-canvas px-1 text-xs">ANTHROPIC_API_KEY</code> on the server to use an AI model.</>}</dd></div>
               <div><dt className="font-medium">Can</dt><dd className="text-muted">Explain an invoice&apos;s status and next step, list exceptions and what to do, summarise what is owed, check a transaction hash on Aevum.</dd></div>
               <div><dt className="font-medium">Cannot</dt><dd className="text-muted">Pay, approve, reject, change wallets, resolve exceptions, refund or mark anything paid. Those need a person with the right role.</dd></div>
             </dl>

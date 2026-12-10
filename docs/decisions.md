@@ -87,3 +87,10 @@ exception, exception list, suppliers, live transaction check). No tool can write
   Any Claude failure or refusal falls back to the rules engine with a visible notice, so the assistant always answers.
 - Answers show which records were read, link every invoice/exception they mention, and render as plain text (no model HTML).
 - Synthetic demo hashes are never sent to the chain or described as Aevum evidence.
+
+### D16. Groq as the default LLM provider (Stage 7)
+The builder chose Groq (free tier) over Claude for cost. `features/assistant/groq.ts` calls Groq's OpenAI-compatible
+chat completions with plain `fetch` (no new dependency), default model `openai/gpt-oss-120b`, over the same seven
+read-only tools; tool arguments are parsed and validated by the same zod schemas. Selection: `GROQ_API_KEY` →
+Groq, else `ANTHROPIC_API_KEY` → Claude, else rules. Rate limits (free tier: ~30 requests/min), timeouts (25 s) or
+errors fall back to the rules engine with a visible notice.

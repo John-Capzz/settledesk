@@ -27,7 +27,8 @@ Exception demo scenarios can be loaded from the app (Exceptions → Load demo sc
 | `DATABASE_URL` | Supabase transaction-pooler URI | **Secret.** Server-side only. |
 | `NEXT_PUBLIC_AEVUM_RPC_URL` | `https://rpc-test.qday.info` | Optional (this is the default). |
 | `MIN_CONFIRMATIONS` | `3` | Optional. |
-| `ANTHROPIC_API_KEY` | your key | Optional. **Secret.** Without it the assistant uses the rules engine. Usage is billed to your Anthropic account. |
+| `GROQ_API_KEY` | your key | Optional. **Secret.** Groq answers the assistant (free tier available). Without any AI key the rules engine answers. |
+| `ANTHROPIC_API_KEY` | your key | Optional alternative. **Secret.** Billed to your Anthropic account. |
 
 3. Deploy. Open the site, then check:
    - Overview loads (proves the database connection and migrations).

@@ -1,21 +1,29 @@
 /**
  * Assistant entry point. Picks the provider and falls back to the deterministic rules engine whenever
  * Claude is not configured or fails, so the assistant always answers.
- *   ASSISTANT_PROVIDER = "rules" | "claude"  (default: claude if ANTHROPIC_API_KEY is set, else rules)
- *   ASSISTANT_MODEL    = Claude model id     (default: claude-opus-5-5)
+ *   ASSISTANT_PROVIDER = "rules" | "groq" | "claude"
+ *     default: groq if GROQ_API_KEY is set, else claude if ANTHROPIC_API_KEY is set, else rules
+ *   ASSISTANT_MODEL    = model id for the chosen provider (groq: openai/gpt-oss-120b, claude: claude-opus-5-5)
  */
 import Anthropic from "@anthropic-ai/sdk";
 import { ClaudeProvider, AssistantRefusal } from "./claude";
 import { RulesProvider } from "./rules";
+import { GroqError, GroqProvider } from "./groq";
 import type { ToolContext } from "./tools";
 import type { AssistantAnswer, AssistantProvider } from "./types";
 
 export type { AssistantAnswer } from "./types";
 
-export function configuredProvider(): "rules" | "claude" {
+export function configuredProvider(): "rules" | "claude" | "groq" {
   const p = process.env.ASSISTANT_PROVIDER;
-  if (p === "rules" || p === "claude") return p;
+  if (p === "rules" || p === "claude" || p === "groq") return p;
+  if (process.env.GROQ_API_KEY) return "groq";
   return process.env.ANTHROPIC_API_KEY ? "claude" : "rules";
+}
+
+function defaultProvider(): AssistantProvider {
+  const p = configuredProvider();
+  return p === "groq" ? new GroqProvider() : p === "claude" ? new ClaudeProvider() : new RulesProvider();
 }
 
 /** Turns references mentioned in an answer into links, so every claim can be checked in one click. */
@@ -30,19 +38,22 @@ async function linkReferences(ctx: ToolContext, a: AssistantAnswer): Promise<Ass
   return { ...a, links };
 }
 
-export async function askAssistant(question: string, ctx: ToolContext, provider: AssistantProvider = configuredProvider() === "claude" ? new ClaudeProvider() : new RulesProvider()): Promise<AssistantAnswer> {
+export async function askAssistant(question: string, ctx: ToolContext, provider: AssistantProvider = defaultProvider()): Promise<AssistantAnswer> {
   const q = question.trim().slice(0, 1000);
   if (provider.name === "rules") return provider.answer(q, ctx);
   try {
     return await linkReferences(ctx, await provider.answer(q, ctx));
   } catch (e) {
-    const why = e instanceof AssistantRefusal ? "Claude declined this request"
+    const why = e instanceof GroqError
+      ? (e.status === 401 ? "the Groq API key is missing or was rejected" : e.status === 429 ? "Groq's rate limit was reached" : `Groq returned an error (${e.status})`)
+      : e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError") ? "the AI provider timed out"
+      : e instanceof AssistantRefusal ? "Claude declined this request"
       : e instanceof Anthropic.AuthenticationError ? "the Claude API key was rejected"
       : e instanceof Anthropic.RateLimitError ? "Claude is rate-limited right now"
       : e instanceof Anthropic.APIConnectionError ? "Claude could not be reached"
       : e instanceof Anthropic.APIError ? `Claude returned an error (${e.status})`
-      : "Claude failed";
-    console.error("[assistant] Claude provider failed; using rules", e instanceof Error ? e.message : e);
+      : "the AI provider failed";
+    console.error(`[assistant] ${provider.name} provider failed; using rules`, e instanceof Error ? e.message : e);
     const fallback = await new RulesProvider().answer(q, ctx);
     return { ...fallback, notice: `Answered by the built-in rules engine because ${why}.` };
   }

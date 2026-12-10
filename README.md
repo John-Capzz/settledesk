@@ -26,7 +26,7 @@ SettleDesk treats every transaction hash as a claim and only trusts what the cha
 | **Deterministic reconciliation** | Exact, partial, overpayment, duplicate, wrong recipient (including a supplier's revoked former wallet), wrong token, reverted. Idempotent: re-processing the same transfer changes nothing. There is no "mark as paid" button anywhere. |
 | **Exception centre** | Every mismatch opens an exception with the chain evidence and a recommended action. Humans investigate, add notes and resolve with a written decision; overpayment, duplicate, wrong-recipient and unmatched exceptions can only be resolved by an approver. |
 | **Chain scanner** | "Scan Aevum now" reads tUSD8 transfers into supplier wallets in 1,000-block windows. It recovers payments whose hash never reached the app (application sync failure) and flags money from unknown payers (unmatched). |
-| **Read-only assistant** | Ask "Why isn't INV-2026-001 reconciled?" and get the cause and the next human step, with links to the records it read. A deterministic rules engine answers with no AI key; with `ANTHROPIC_API_KEY` set, Claude answers over the same read-only tools. It cannot pay, approve, change wallets or resolve anything. |
+| **Read-only assistant** | Ask "Why isn't INV-2026-001 reconciled?" and get the cause and the next human step, with links to the records it read. A deterministic rules engine answers with no AI key; with `GROQ_API_KEY` (or `ANTHROPIC_API_KEY`) set, an LLM answers over the same read-only tools, falling back to the rules engine on any failure. It cannot pay, approve, change wallets or resolve anything. |
 | **Audit trail** | Every action is logged; a database trigger rejects any update or delete of the log. |
 
 ## Evidence on Aevum
@@ -69,8 +69,9 @@ All optional for local use. See [.env.example](.env.example).
 | `DATABASE_URL` | Postgres connection string (Supabase in production). Unset = embedded PGlite in `./.data`. |
 | `NEXT_PUBLIC_AEVUM_RPC_URL` | Aevum RPC (default `https://rpc-test.qday.info`). |
 | `MIN_CONFIRMATIONS` | Confirmations before a payment counts (default 3). |
-| `ANTHROPIC_API_KEY` | Enables Claude for the assistant. Unset = built-in rules engine. Server-side only. |
-| `ASSISTANT_PROVIDER`, `ASSISTANT_MODEL` | Force `rules` or `claude`; Claude model (default `claude-opus-5-5`). |
+| `GROQ_API_KEY` | Enables Groq (default model `openai/gpt-oss-120b`) for the assistant. Server-side only. |
+| `ANTHROPIC_API_KEY` | Enables Claude (default `claude-opus-5-5`) instead, if no Groq key is set. Server-side only. |
+| `ASSISTANT_PROVIDER`, `ASSISTANT_MODEL` | Force `rules`, `groq` or `claude`; override the model. Unset keys = built-in rules engine. |
 
 Deployment (Vercel + Supabase): [docs/deploy.md](docs/deploy.md).
 

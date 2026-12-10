@@ -117,3 +117,51 @@ describe("claude provider (stubbed, no network)", () => {
     expect(a.links.map((l) => l.label)).toEqual(expect.arrayContaining(["DEMO-DUP-01", "EXC-0004"]));
   });
 });
+
+/** Scripted fetch for Groq's OpenAI-compatible endpoint; records request bodies. */
+function stubFetch(script: Array<{ status?: number; body?: unknown }>) {
+  const bodies: any[] = [];
+  const f = (async (_url: string, init: RequestInit) => {
+    bodies.push(JSON.parse(String(init.body)));
+    const next = script.shift();
+    if (!next) throw new Error("script exhausted");
+    return new Response(JSON.stringify(next.body ?? {}), { status: next.status ?? 200 });
+  }) as unknown as typeof fetch;
+  return { f, bodies };
+}
+
+describe("groq provider (stubbed fetch, no network)", () => {
+  it("runs the tool loop with OpenAI-style tool calls", async () => {
+    const { GroqProvider } = await import("@/features/assistant/groq");
+    const { f, bodies } = stubFetch([
+      { body: { model: "openai/gpt-oss-120b", choices: [{ finish_reason: "tool_calls", message: { content: null, tool_calls: [{ id: "call_1", type: "function", function: { name: "get_invoice", arguments: "{\"reference\":\"DEMO-PART-01\"}" } }] } }] } },
+      { body: { model: "openai/gpt-oss-120b", choices: [{ finish_reason: "stop", message: { content: "DEMO-PART-01 is partially paid (demo data)." } }] } },
+    ]);
+    const a = await new GroqProvider("openai/gpt-oss-120b", "test-key", f).answer("Why isn't DEMO-PART-01 reconciled?", ctx());
+    expect(a.provider).toBe("groq");
+    expect(a.toolCalls).toEqual([{ name: "get_invoice", input: { reference: "DEMO-PART-01" }, ok: true }]);
+    const toolMsg = bodies[1].messages.find((m: any) => m.role === "tool");
+    expect(toolMsg.tool_call_id).toBe("call_1");
+    expect(toolMsg.content).toMatch(/1\.20 tUSD8 is still outstanding/);
+    expect(bodies[0].tools.map((t: any) => t.function.name)).toEqual(TOOLS.map((t) => t.name));
+  });
+
+  it("handles malformed tool arguments as a tool error, not a crash", async () => {
+    const { GroqProvider } = await import("@/features/assistant/groq");
+    const { f } = stubFetch([
+      { body: { choices: [{ message: { tool_calls: [{ id: "c", type: "function", function: { name: "get_invoice", arguments: "{not json" } }] } }] } },
+      { body: { choices: [{ message: { content: "Sorry." } }] } },
+    ]);
+    const a = await new GroqProvider("m", "k", f).answer("x", ctx());
+    expect(a.toolCalls[0]?.ok).toBe(false);
+  });
+
+  it("falls back to rules on rate limit, with a clear notice", async () => {
+    const { GroqProvider } = await import("@/features/assistant/groq");
+    const { f } = stubFetch([{ status: 429 }]);
+    const a = await askAssistant("Why isn't DEMO-PART-01 reconciled?", ctx(), new GroqProvider("m", "k", f));
+    expect(a.provider).toBe("rules");
+    expect(a.notice).toMatch(/Groq's rate limit/);
+    expect(a.text).toMatch(/partially paid/);
+  });
+});

@@ -12,13 +12,13 @@ export interface AssistantAnswer {
   text: string;
   links: { label: string; href: string }[];
   toolCalls: ToolCallRecord[];
-  provider: "rules" | "claude";
+  provider: "rules" | "claude" | "groq";
   model?: string;
   /** Shown to the user, e.g. why the rules engine answered instead of Claude. */
   notice?: string;
 }
 
 export interface AssistantProvider {
-  readonly name: "rules" | "claude";
+  readonly name: "rules" | "claude" | "groq";
   answer(question: string, ctx: ToolContext): Promise<AssistantAnswer>;
 }
