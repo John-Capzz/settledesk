@@ -13,6 +13,8 @@ import { db } from "@/lib/database/db";
 import { DomainError } from "@/lib/errors";
 import { changeWallet, createSupplier, registerWallet, updateSupplier } from "@/features/suppliers/service";
 import { approveInvoice, cancelInvoice, createInvoice, rejectInvoice, submitForApproval } from "@/features/invoices/service";
+import { attachTxHash, cancelAttempt, preparePayment, processAttempt, type PaymentPlan } from "@/features/payments/service";
+import { aevumClient } from "@/lib/chain/client";
 
 export interface ActionResult {
   error?: string;
@@ -104,4 +106,33 @@ export async function rejectInvoiceAction(_: ActionResult, f: FormData): Promise
 
 export async function cancelInvoiceAction(_: ActionResult, f: FormData): Promise<ActionResult> {
   return run(async () => cancelInvoice(await db(), await currentActor(), str(f, "id") ?? "", str(f, "reason") ?? ""), "Invoice cancelled.");
+}
+
+// ── Payments ────────────────────────────────────────────────────────────────
+
+export async function preparePaymentAction(invoiceId: string, payer: string, amount?: string): Promise<{ plan?: PaymentPlan; error?: string }> {
+  try {
+    return { plan: await preparePayment(await db(), await currentActor(), invoiceId, { payer, amount }) };
+  } catch (e) {
+    if (e instanceof DomainError) return { error: e.message };
+    console.error("[preparePayment]", e);
+    return { error: "Could not start the payment. Nothing was sent." };
+  }
+}
+
+export async function attachTxHashAction(attemptId: string, txHash: string): Promise<ActionResult> {
+  return run(async () => attachTxHash(await db(), await currentActor(), attemptId, txHash));
+}
+
+export async function cancelAttemptAction(attemptId: string, reason: string): Promise<ActionResult> {
+  return run(async () => cancelAttempt(await db(), await currentActor(), attemptId, reason));
+}
+
+export async function recheckAttemptAction(_: ActionResult, f: FormData): Promise<ActionResult> {
+  let msg = "";
+  const r = await run(async () => {
+    const res = await processAttempt(await db(), aevumClient(), str(f, "attemptId") ?? "");
+    msg = `Checked on Aevum: ${res.status}${res.outcomes.length ? ` (${res.outcomes.join(", ")})` : ""}. ${res.explanation ?? ""}`;
+  });
+  return r.error ? r : { ok: msg };
 }

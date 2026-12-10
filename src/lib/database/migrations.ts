@@ -233,4 +233,13 @@ insert into profiles (id, display_name, role) values
   ('00000000-0000-4000-8000-000000000002', 'Daniel Okafor (Finance Approver)', 'approver');
 `,
   },
+  {
+    id: "0002_attempt_level_results",
+    sql: /* sql */ `
+-- Attempt-level results (reverted, or a confirmed tx with no tUSD8 transfer) are unique per attempt.
+drop index if exists reconciliation_reverted_once;
+create unique index reconciliation_attempt_level_once on reconciliation_results(payment_attempt_id)
+  where verified_transfer_id is null;
+`,
+  },
 ];

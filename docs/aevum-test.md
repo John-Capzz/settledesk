@@ -48,3 +48,17 @@ Nothing in this table is filled in until the transaction exists on-chain and `ve
 So live demo invoices are sized in single-digit tUSD8 (e.g. 2.50 tUSD8), not 2,500.
 The 2,500 tUSD8 Apex Imports invoice exists as **labelled demo data**; a scaled live invoice
 proves the same flow on-chain.
+
+## Local fork E2E (LOCAL FORK, not live evidence)
+
+`tests/e2e/stage4.ts` drives the real "Review & pay" UI in Chromium against an anvil fork of Aevum
+(`--fork-url https://rpc-test.qday.info --hardfork shanghai --chain-id 44005`), which runs the **real tUSD8
+contract and state**. A mock EIP-1193 wallet forwards to the fork with anvil account impersonation; no private
+key exists. A fork-only payer is funded by impersonating tUSD8's master minter (as the starter kit's `make deal`).
+
+Result 2026-12-10: **14/14 steps pass**: not connected → blocked; wrong network (chain 1) → switch offered → switched;
+exact payment confirmed → reconciled exact → invoice Paid; deliberate 1.00 of 2.50 → partial → Partially paid (1.50 due);
+wallet rejection → attempt cancelled, nothing sent; forced on-chain revert (transfer amount above balance, fixed gas) →
+receipt reverted → failed attempt recorded, invoice still payable; Reconciliation and Payments pages list all of it.
+
+Fork transaction hashes are not Aevum testnet transactions and are never listed as evidence.

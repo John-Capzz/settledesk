@@ -7,3 +7,4 @@ node_modules
 next-env.d.ts
 contracts/out
 contracts/cache
+.next-fork
