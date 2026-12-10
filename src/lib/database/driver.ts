@@ -49,10 +49,15 @@ async function postgresJs(url: string): Promise<Db> {
   // suspension can come back dead and hang every query (the whole site, since the layout queries).
   // Close idle connections quickly, recycle them, fail fast on connect, and let Vercel release the
   // pool before suspending.
+  //
+  // max_pipeline: 1 — postgres.js 4 otherwise PIPELINES queries onto busy connections once all `max` are in
+  // use. Through Supabase's transaction pooler that hangs (seen in production on the pages that run the most
+  // queries in parallel: invoice detail, dashboard). With 1, extra queries wait for a free connection instead.
+  // query_timeout / queue_timeout: nothing may hang a request; it fails and the page shows an error instead.
   const sql = postgres(url, {
-    prepare: false, max: 5, onnotice: () => {}, types: { bigint: postgres.BigInt },
-    idle_timeout: 10, max_lifetime: 60 * 5, connect_timeout: 10,
-  });
+    prepare: false, max: 10, max_pipeline: 1, onnotice: () => {}, types: { bigint: postgres.BigInt },
+    idle_timeout: 10, max_lifetime: 60 * 5, connect_timeout: 10, queue_timeout: 20, query_timeout: 25,
+  } as Parameters<typeof postgres>[1]);
   if (process.env.VERCEL) {
     const { attachDatabasePool } = await import("@vercel/functions");
     attachDatabasePool(sql);
@@ -69,7 +74,12 @@ async function postgresJs(url: string): Promise<Db> {
   return {
     kind: "postgres",
     ...wrap(sql as unknown as Unsafe),
-    tx: (fn) => sql.begin((t) => fn(wrap(t as unknown as Unsafe))) as unknown as Promise<never>,
+    // A transaction whose client disappears (instance suspended mid-request) must not keep its locks:
+    // the server ends it after 15 s idle, and lock waits give up after 10 s instead of queueing everyone.
+    tx: (fn) => sql.begin(async (t) => {
+      await (t as unknown as Unsafe).unsafe(`set local idle_in_transaction_session_timeout = '15s'; set local lock_timeout = '10s'`);
+      return fn(wrap(t as unknown as Unsafe));
+    }) as unknown as Promise<never>,
     close: () => sql.end(),
   };
 }
@@ -78,6 +88,11 @@ async function postgresJs(url: string): Promise<Db> {
 const MIGRATION_LOCK = 4400544005;
 
 export async function migrate(db: Queryable & { tx: Db["tx"] }): Promise<string[]> {
+  // Fast path for every cold start once deployed: nothing to do, so take no lock and open no transaction.
+  try {
+    const have = new Set((await db.query<{ id: string }>(`select id from schema_migrations`)).map((r) => r.id));
+    if (migrations.every((m) => have.has(m.id))) return [];
+  } catch { /* table missing: bootstrap below */ }
   // Bootstrap under the lock too: concurrent "create table if not exists" can collide in the catalog.
   await db.tx(async (q) => {
     await q.query(`select pg_advisory_xact_lock($1)`, [MIGRATION_LOCK]);
@@ -110,7 +125,12 @@ export async function createDb(url?: string, opts: { memory?: boolean } = {}): P
     const [enc] = await d.query<{ e: string }>(`select pg_encoding_to_char(encoding) as e from pg_database where datname = current_database()`);
     if (enc?.e !== "UTF8") { await d.close(); throw new Error(`The database encoding is ${enc?.e}; SettleDesk needs a UTF8 database (Supabase databases are UTF8).`); }
   }
-  await migrate(d);
+  try {
+    await migrate(d);
+  } catch (e) {
+    await d.close().catch(() => {}); // don't leak a pool per failed attempt
+    throw e;
+  }
   return d;
 }
 

@@ -115,6 +115,13 @@ Production froze for ~60 s at a time: every route (the layout queries the databa
 Cause: postgres.js kept pooled sockets open across Vercel instance suspension; they came back dead. Fix: `idle_timeout: 10`,
 `max_lifetime: 300`, `connect_timeout: 10`, and `attachDatabasePool` from `@vercel/functions`. Pages now also have a loading
 state and a friendly error page, so a slow load never looks like a frozen screen.
+Follow-up after the accounts deploy: the dashboard and invoice pages still hung. Root cause: postgres.js 4 **pipelines**
+queries onto busy connections once all `max` connections are in use (`max_pipeline` 100); through Supabase's transaction
+pooler pipelined queries stalled until Postgres' statement timeout. The pages that run the most queries in parallel
+(invoice detail: 7, dashboard: 8) hit it, which also explains the builder's original freeze on submit/approve. Fix:
+`max_pipeline: 1`, `max: 10`, `queue_timeout`/`query_timeout` (a query fails instead of hanging), every transaction sets
+`idle_in_transaction_session_timeout` and `lock_timeout`, migrations take a no-lock fast path when nothing is pending, and
+a failed start closes its pool.
 
 ### D19. Invoice number series
 New invoices are prefilled with the next `INV-<year>-NNN` (one past the highest existing number for the year; free-form
