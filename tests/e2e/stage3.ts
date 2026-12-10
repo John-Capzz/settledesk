@@ -4,6 +4,7 @@
  *   BASE=http://localhost:3124 SHOTS=<dir> npx tsx tests/e2e/stage3.ts
  */
 import { chromium, type Page } from "playwright";
+import { demoAs } from "./demo-login";
 
 const BASE = process.env.BASE ?? "http://localhost:3124";
 const SHOTS = process.env.SHOTS;
@@ -24,6 +25,7 @@ const has = (page: Page, text: string | RegExp) => page.getByText(text).first().
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1360, height: 900 } });
 try {
+  await demoAs(page, BASE, "operator");
   await page.goto(`${BASE}/suppliers/new`);
   await page.fill('input[name="name"]', `GlobalParts Ltd ${tag}`);
   await page.fill('input[name="country"]', "Germany");
@@ -53,9 +55,7 @@ try {
   await page.waitForTimeout(800);
   await check(page, "submitted; operator cannot approve", (async () => (await has(page, "Awaiting approval")) && (await has(page, /Waiting for an approver/)))());
 
-  // Switcher auto-submits on change (no button).
-  await page.selectOption('select[name="actorId"]', { label: "Daniel Okafor · Approver" });
-  await page.waitForTimeout(1200);
+  await demoAs(page, BASE, "approver");
   await page.goto(invoiceUrl);
   await page.fill('input[name="note"] >> nth=0', "Matches PO-778 and goods receipt");
   await page.click('button:has-text("Approve payment")');
@@ -71,13 +71,14 @@ try {
   await check(page, "wallet changed; re-approval required message", has(page, /Re-approval now required/));
 
   await page.goto(invoiceUrl);
-  await check(page, "invoice back to awaiting approval after wallet change", has(page, "Awaiting approval"));
+  await check(page, "invoice back to awaiting approval after wallet change",
+    page.getByText("Awaiting approval").first().waitFor({ timeout: 10000 }).then(() => true, () => false));
 
   await page.goto(`${BASE}/audit`);
   await check(page, "audit trail records lifecycle", (async () =>
     (await has(page, /Changed approved wallet/)) && (await has(page, /Approved INV-2026-/)) && (await has(page, /Created invoice INV-2026-/)))());
 
-  await page.goto(`${BASE}/`);
+  await page.goto(`${BASE}/dashboard`);
   await check(page, "overview shows payable from records", has(page, "Total payable"));
 } finally {
   await browser.close();

@@ -242,4 +242,45 @@ create unique index reconciliation_attempt_level_once on reconciliation_results(
   where verified_transfer_id is null;
 `,
   },
+  {
+    id: "0003_accounts",
+    sql: /* sql */ `
+-- Accounts: a profile with an email and a password hash can sign in. Demo profiles have neither
+-- and are reachable only through "Try the demo".
+alter table profiles drop constraint if exists profiles_role_check;
+alter table profiles add constraint profiles_role_check check (role in ('admin','approver','operator','viewer','supplier'));
+alter table profiles add column email text;
+alter table profiles add column password_hash text;
+alter table profiles add column supplier_id uuid references suppliers(id);
+alter table profiles add column is_demo boolean not null default false;
+create unique index profiles_email on profiles(lower(email)) where email is not null;
+alter table profiles add constraint profiles_supplier_has_link check (role <> 'supplier' or supplier_id is not null);
+update profiles set is_demo = true where id in ('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000002');
+alter table profiles add column name text;
+update profiles set name = split_part(display_name, ' (', 1);
+
+-- Sessions: the cookie holds a random token; only its SHA-256 is stored.
+create table sessions (
+  token_hash text primary key,
+  profile_id uuid not null references profiles(id),
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null
+);
+create index sessions_profile on sessions(profile_id);
+
+-- Supplier portal invites: a one-time link created by the payer for one supplier.
+create table supplier_invites (
+  token_hash text primary key,
+  supplier_id uuid not null references suppliers(id),
+  created_by uuid references profiles(id),
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null,
+  used_at timestamptz,
+  used_by uuid references profiles(id)
+);
+
+alter table sessions enable row level security;
+alter table supplier_invites enable row level security;
+`,
+  },
 ];

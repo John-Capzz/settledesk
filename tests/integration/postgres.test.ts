@@ -6,6 +6,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import postgres from "postgres";
 import { createDb, type Db } from "@/lib/database/driver";
+import { migrations } from "@/lib/database/migrations";
 import { loadDemoScenarios } from "@/features/demo/scenarios";
 import { listExceptions } from "@/features/exceptions/service";
 import { findInvoiceByReference } from "@/features/invoices/service";
@@ -34,7 +35,7 @@ describe.skipIf(!BASE)("postgres.js driver against real Postgres", () => {
     for (const r of res) if (r.status === "fulfilled") dbs.push(r.value);
     expect(res.map((r) => r.status)).toEqual(["fulfilled", "fulfilled", "fulfilled", "fulfilled"]);
     const rows = await dbs[0]!.query<{ id: string }>(`select id from schema_migrations order by id`);
-    expect(rows.map((r) => r.id)).toEqual(["0001_core_schema", "0002_attempt_level_results"]);
+    expect(rows.map((r) => r.id)).toEqual(migrations.map((m) => m.id));
     expect((await dbs[0]!.query<{ n: number }>(`select count(*)::int as n from profiles`))[0]!.n).toBe(2);
   });
 

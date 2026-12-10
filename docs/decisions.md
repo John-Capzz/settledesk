@@ -38,7 +38,7 @@ copied with attribution (NOTICE.md). No RainbowKit; wagmi's `injected` connector
 ### D8. Demo amounts are scaled to the faucet
 The faucet gives about 5 tUSD8. Live invoices use small amounts. Demo seed data is labelled `demo`.
 
-### D9. Demo identity switcher instead of authentication (Stage 3)
+### D9. Demo identity switcher instead of authentication (Stage 3; superseded by D17)
 Two seeded profiles (operator, approver) and a sidebar switcher (cookie). This demonstrates the
 role and maker-checker controls, which are enforced in services, not the UI. It is **not authentication**: anyone
 with the URL can switch. The UI says so. Supabase Auth is the upgrade path; services already take an `Actor`.
@@ -94,3 +94,29 @@ chat completions with plain `fetch` (no new dependency), default model `openai/g
 read-only tools; tool arguments are parsed and validated by the same zod schemas. Selection: `GROQ_API_KEY` →
 Groq, else `ANTHROPIC_API_KEY` → Claude, else rules. Rate limits (free tier: ~30 requests/min), timeouts (25 s) or
 errors fall back to the rules engine with a visible notice.
+
+### D17. Email + password accounts, role dashboards, demo entry (Stage 7 feedback)
+Testing feedback: switching identities was confusing, and users expected to sign up and come back to their own view.
+Chosen by the builder: built-in email + password (no third-party auth service, no emails, no new secrets).
+- `features/auth/service.ts`: scrypt password hashes (Node built-in, random salt, constant-time compare); a random
+  32-byte session token in an httpOnly cookie, stored only as SHA-256 with a 14-day expiry. `profiles` gained email,
+  password hash, supplier link and `is_demo` (migration 0003). Services still take an `Actor`; only its source changed.
+- Roles: operator and approver (chosen at sign-up) see payer pages and a role-specific dashboard work queue; a **supplier**
+  account exists only through a one-time, 14-day invite link created on the supplier page, and sees a read-only portal of
+  its own invoices (not drafts) and payments. Route groups `(payer)` / `(supplier)` / `(public)` enforce this in layouts;
+  every server action requires a payer.
+- **Try the demo** signs in as the seeded, password-less demo profiles; demo users can hop Maya ⇄ Daniel from the user
+  menu so maker-checker can be shown with one browser. A real account is never replaced by a demo session.
+- Known limits: no email verification, password reset or login throttling; anyone can self-select approver. Acceptable for
+  a single shared testnet workspace; a production version needs org invites and verified email.
+
+### D18. Serverless database connections (production hang fix)
+Production froze for ~60 s at a time: every route (the layout queries the database) hung after the instance had been idle.
+Cause: postgres.js kept pooled sockets open across Vercel instance suspension; they came back dead. Fix: `idle_timeout: 10`,
+`max_lifetime: 300`, `connect_timeout: 10`, and `attachDatabasePool` from `@vercel/functions`. Pages now also have a loading
+state and a friendly error page, so a slow load never looks like a frozen screen.
+
+### D19. Invoice number series
+New invoices are prefilled with the next `INV-<year>-NNN` (one past the highest existing number for the year; free-form
+and DEMO references don't count) and a blank reference is assigned inside the creating transaction. The unique
+constraint still rejects duplicates; the user can override the number to match the supplier's own.

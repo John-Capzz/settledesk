@@ -142,7 +142,7 @@ export class RulesProvider implements AssistantProvider {
       `- Outstanding payable: ${o.payable}\n- Verified and reconciled: ${o.settled}\n- Invoices awaiting approval: ${o.awaitingApproval}\n- Payments awaiting confirmation: ${o.awaitingConfirmation}\n- Failed (reverted) payments: ${o.failedAttempts}; unknown (not found yet): ${o.unknownAttempts}\n- Open exceptions: ${o.openExceptions}`,
       o.note,
       `You can ask about a specific invoice (\"Why isn't INV-2026-001 reconciled?\"), an exception (\"Explain EXC-0001\") or paste a transaction hash.`,
-    ), [{ label: "Overview", href: "/" }]);
+    ), [{ label: "Dashboard", href: "/dashboard" }]);
   }
 }
 

@@ -114,7 +114,7 @@ export default async function ExceptionPage({ params }: { params: Promise<{ id: 
                 </Field>
                 {approverOnly && (next.includes("resolved") || next.includes("closed")) && (
                   <p className="rounded-xl bg-warn-tint px-3 py-2 text-xs text-warn">
-                    You are signed in as {actor.label} ({actor.role}). This exception affects whether the invoice counts as paid, so only an approver can resolve or close it. Switch identity in the header to try it.
+                    You are signed in as {actor.label} ({actor.role}). This exception affects whether the invoice counts as paid, so only an approver can resolve or close it. {actor.isDemo ? "In the demo, open your name (top right) and switch to Daniel to try it." : "Ask someone with the approver role."}
                   </p>
                 )}
               </ActionForm>

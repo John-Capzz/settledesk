@@ -6,6 +6,7 @@
  *   BASE=http://localhost:3124 SHOTS=<dir> npx tsx tests/e2e/stage5.ts
  */
 import { chromium, type Page } from "playwright";
+import { demoAs } from "./demo-login";
 
 const BASE = process.env.BASE ?? "http://localhost:3124";
 const SHOTS = process.env.SHOTS;
@@ -21,8 +22,7 @@ async function check(page: Page, name: string, cond: boolean | Promise<boolean>)
 const has = (page: Page, text: string | RegExp) => page.getByText(text).first().isVisible().catch(() => false);
 
 async function setActor(page: Page, label: string) {
-  await page.selectOption('select[name="actorId"]', { label });
-  await page.waitForTimeout(1200);
+  await demoAs(page, BASE, /Approver/.test(label) ? "approver" : "operator");
 }
 
 const browser = await chromium.launch();

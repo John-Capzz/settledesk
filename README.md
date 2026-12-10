@@ -51,9 +51,13 @@ npm install
 npm run dev          # http://localhost:3000 (embedded Postgres in ./.data, no setup)
 ```
 
-Then follow the **Demo journey** card on the Overview page. It walks the challenge scenario, *Apex Imports pays
-GlobalParts Ltd invoice INV-2026-001*, step by step: add the supplier and wallet, create and submit the invoice, switch
-identity (top right) to the approver, approve, pay, and watch verification and reconciliation happen.
+Open the landing page and either **sign up** (email + password; choose operator or approver) or click **Try the demo**
+to enter as the demo operator, Maya, with no account. New accounts get a short guided tour (restart it from the user menu).
+Then follow the **Demo journey** card on the dashboard. It walks the challenge scenario, *Apex Imports pays
+GlobalParts Ltd invoice INV-2026-001*, step by step: add the supplier and wallet, create and submit the invoice, switch to
+the demo approver Daniel (user menu, top right), approve, pay, and watch verification and reconciliation happen.
+Invoice numbers follow a series (INV-<year>-001, -002, …) and can be overridden. Suppliers get a read-only portal through a
+one-time invite link created on their supplier page.
 
 To see every exception type without spending test tokens: **Exceptions → Load demo scenarios**.
 To add more labelled demo suppliers and invoices: `npm run db:seed` (stop the dev server first).
@@ -110,8 +114,9 @@ payments are direct ERC-20 transfers, which keeps the trust surface to the token
 ## Limitations
 
 - **Testnet only.** tUSD8 is a test token; nothing here moves real value.
-- **No authentication.** The identity switcher demonstrates roles and maker-checker controls (enforced on the server),
-  but anyone with the URL can switch. Supabase Auth is the intended upgrade; services already take an actor.
+- **Simple accounts.** Email + password with server-side sessions; no email verification, password reset or login rate
+  limiting yet. Anyone can sign up as operator or approver (it's a testnet demo with one shared workspace); maker-checker
+  is still enforced per person. Demo profiles (Maya, Daniel) are shared by everyone who clicks *Try the demo*.
 - A registered wallet is an approved destination, not proof of the supplier's legal identity.
 - Faucet limits (about 5 tUSD8) keep live invoices small; larger amounts appear only in labelled demo data.
 

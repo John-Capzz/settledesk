@@ -4,10 +4,13 @@ import { Card, Field, inputCls, PageHeader } from "@/components/ui";
 import { createInvoiceAction } from "@/app/actions";
 import { db } from "@/lib/database/db";
 import { listSuppliers } from "@/features/suppliers/service";
+import { nextInvoiceReference } from "@/features/invoices/service";
 
 export default async function NewInvoicePage({ searchParams }: { searchParams: Promise<{ supplier?: string }> }) {
   const { supplier } = await searchParams;
-  const suppliers = (await listSuppliers(await db())).filter((s) => s.status === "active");
+  const q = await db();
+  const [all, nextRef] = await Promise.all([listSuppliers(q), nextInvoiceReference(q)]);
+  const suppliers = all.filter((s) => s.status === "active");
   if (!suppliers.length) {
     return (
       <>
@@ -28,7 +31,8 @@ export default async function NewInvoicePage({ searchParams }: { searchParams: P
             </select>
           </Field>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Invoice reference" name="reference" required placeholder="INV-2026-001" />
+            <Field label="Invoice number" name="reference" defaultValue={nextRef} placeholder={nextRef}
+              hint="Next in your series. Change it to match the supplier's own number if you need to." />
             <Field label="Amount (tUSD8)" name="amount" required inputMode="decimal" placeholder="2.50" hint="Up to 6 decimal places." />
             <Field label="Due date" name="dueDate" type="date" />
             <Field label="Supporting document (filename)" name="documentName" placeholder="globalparts-inv-2026-001.pdf" hint="Reference only; file upload isn't in the MVP." />

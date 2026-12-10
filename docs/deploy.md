@@ -47,5 +47,7 @@ model round trips.
 ## Security notes
 
 - No private keys, seed phrases or allowances anywhere: payments are signed in the user's own wallet.
-- The identity switcher is not authentication. Anyone with the URL can act as operator or approver on the demo deployment.
+- Accounts are email + password (scrypt hashes; session tokens stored only as SHA-256). No extra secret is needed.
+  Anyone can sign up as operator or approver, and *Try the demo* signs in as the shared demo profiles: this is one shared
+  testnet workspace, not a multi-tenant product.
 - Secrets live only in Vercel's environment settings (and your local `.env.local`, which git ignores).

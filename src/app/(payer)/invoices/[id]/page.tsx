@@ -65,7 +65,13 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
               <ActionForm action={submitInvoiceAction} submit="Submit for approval" hidden={{ id }} />
             </div>
           )}
-          {inv.status === "awaiting_approval" && (canApprove(actor) ? (
+          {inv.status === "awaiting_approval" && canApprove(actor) && inv.created_by === actor.id && (
+            <div className="space-y-2 text-sm">
+              <p className="font-medium text-ink">You created this invoice, so you can&apos;t approve it.</p>
+              <p className="text-muted">Maker-checker: a different approver must review it.{actor.isDemo ? " In the demo, create invoices as Maya (operator) and approve them as Daniel." : ""}</p>
+            </div>
+          )}
+          {inv.status === "awaiting_approval" && !(canApprove(actor) && inv.created_by === actor.id) && (canApprove(actor) ? (
             <div className="space-y-5">
               <div className="rounded-md bg-canvas p-3 text-sm">
                 You are approving payment of <b><Money value={inv.amount} /></b> to{" "}
@@ -82,7 +88,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
               </details>
             </div>
           ) : (
-            <p className="text-sm text-muted">Waiting for an approver. Switch to the approver identity in the header (top right) to review it.</p>
+            <p className="text-sm text-muted">Waiting for an approver.{actor.isDemo ? " In the demo, open your name (top right) and switch to Daniel (Approver) to review it." : " Anyone with the approver role, other than the person who created it, can approve it."}</p>
           ))}
           {payable && (
             <div className="space-y-3">

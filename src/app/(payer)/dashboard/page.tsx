@@ -5,26 +5,33 @@ import { db } from "@/lib/database/db";
 import { getOverview } from "@/features/overview/service";
 import { getJourney } from "@/features/overview/journey";
 import { listAudit } from "@/features/audit/service";
+import { workQueue, type QueueGroup } from "@/features/overview/queue";
+import { ROLE_TITLE } from "@/lib/actor";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = { title: "Dashboard" };
 
 const DOT: Record<string, string> = {
   payment: "bg-action", reconciliation: "bg-pos", exception: "bg-neg", invoice: "bg-violet", supplier: "bg-warn",
 };
 
-export default async function OverviewPage() {
+export default async function DashboardPage() {
   const q = await db();
-  const [o, journey, recent, actor] = await Promise.all([getOverview(q), getJourney(q), listAudit(q, { limit: 8 }), currentActor()]);
+  const actor = await currentActor();
+  const [o, journey, recent, queue] = await Promise.all([getOverview(q), getJourney(q), listAudit(q, { limit: 8 }), workQueue(q, actor)]);
   const next = journey.findIndex((s) => !s.done);
   const doneCount = journey.filter((s) => s.done).length;
-  const first = actor.label.split(" ")[0];
+  const first = (actor.name ?? actor.label).split(" ")[0];
+  const pending = queue.reduce((n, g) => n + g.items.length, 0);
 
   return (
     <>
       {/* Hero */}
       <section className="sky relative mb-8 overflow-hidden rounded-[28px] px-8 pb-10 pt-12 text-white sm:px-12">
-        <Eyebrow tone="light">Supplier payments · QDay Aevum Testnet</Eyebrow>
+        <Eyebrow tone="light">{ROLE_TITLE[actor.role]} dashboard{actor.isDemo ? " · Demo" : ""}</Eyebrow>
         <h1 className="mt-4 max-w-3xl font-display text-[44px] font-medium leading-[1.04] tracking-[-0.03em] sm:text-[56px]">
           Good to see you, {first}.<br />
-          <span className="italic text-white/80">Every payable, verified on-chain.</span>
+          <span className="italic text-white/80">{pending ? `${pending} item${pending === 1 ? "" : "s"} need${pending === 1 ? "s" : ""} you.` : "You're all caught up."}</span>
         </h1>
         <p className="mt-4 max-w-2xl text-[16px] leading-relaxed text-white/75">
           Approve supplier invoices, pay them in tUSD8 from your own wallet, and let SettleDesk independently confirm
@@ -36,6 +43,9 @@ export default async function OverviewPage() {
           <button aria-label="Ask" className="grid size-9 place-items-center rounded-full bg-action text-white shadow-[0_0_20px_rgb(6_102_235/0.6)]">→</button>
         </form>
       </section>
+
+      {/* Work queue for this role */}
+      <WorkQueue groups={queue} approver={actor.role === "approver"} />
 
       {/* KPIs */}
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -112,6 +122,42 @@ function Row({ label, value, dot }: { label: string; value: number; dot: string 
     <div className="flex items-center justify-between">
       <dt className="flex items-center gap-2 text-muted"><span className={`size-2 rounded-full ${dot}`} />{label}</dt>
       <dd className="font-display text-[18px] font-medium tabular-nums">{value}</dd>
+    </div>
+  );
+}
+
+function WorkQueue({ groups, approver }: { groups: QueueGroup[]; approver: boolean }) {
+  const shown = groups.filter((g) => g.items.length || g.key === "approve" || g.key === "pay");
+  return (
+    <div data-tour="work-queue" className={`mb-6 grid gap-4 ${shown.length > 1 ? "lg:grid-cols-2" : ""}`}>
+      {shown.map((g) => (
+        <Card key={g.key} title={`${g.title}${g.items.length ? ` · ${g.items.length}` : ""}`} description={g.hint}>
+          {g.items.length === 0 ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-canvas px-4 py-3 text-sm text-muted">
+              <span>{approver ? "Nothing is waiting for your approval." : "Nothing is approved and waiting for payment."}</span>
+              {!approver && <Link href="/invoices/new" className={`${btn.secondary} !py-1.5`}>New invoice</Link>}
+            </div>
+          ) : (
+            <ul className="divide-y divide-line">
+              {g.items.map((it) => (
+                <li key={it.id} className="flex items-center gap-3 py-2.5 first:pt-0">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2 text-[14px] font-medium text-ink">
+                      <span className="font-mono text-[13px]">{it.reference}</span>
+                      {it.is_demo && <span className="rounded-full bg-violet-tint px-1.5 text-[10.5px] font-semibold text-violet">DEMO</span>}
+                      {it.mine && <span className="rounded-full bg-line px-1.5 text-[10.5px] font-semibold text-muted">YOURS</span>}
+                    </div>
+                    <div className="truncate text-[12.5px] text-muted">{it.supplier_name}</div>
+                  </div>
+                  <div className="text-right text-[13.5px] font-medium tabular-nums"><Money value={g.key === "pay" ? (BigInt(it.amount) - BigInt(it.settled_amount)).toString() : it.amount} /></div>
+                  <Link href={g.key === "pay" ? `/invoices/${it.id}/pay` : `/invoices/${it.id}`}
+                    className={`${g.key === "pay" || g.key === "approve" ? btn.action : btn.secondary} shrink-0 !px-3.5 !py-1.5 !text-[13px]`}>{g.cta}</Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      ))}
     </div>
   );
 }

@@ -185,12 +185,16 @@ export function Td({ children, className = "" }: { children?: ReactNode; classNa
 
 /* ── Controls ───────────────────────────────────────────────────────────── */
 
-const base = "inline-flex items-center justify-center gap-1.5 rounded-full px-4 py-2 text-[13.5px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45";
+// Hover: a slight colour shift toward the brand blue plus a 1px lift; press settles it back.
+const base = "inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full px-4 py-2 text-[13.5px] font-medium transition-all duration-150 ease-out hover:-translate-y-px active:translate-y-0 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action/60 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-45";
 export const btn = {
-  primary: `${base} bg-ink text-white hover:bg-black`,
-  action: `${base} bg-action text-white shadow-[0_4px_14px_rgb(6_102_235/0.3)] hover:bg-[#0558cc]`,
-  secondary: `${base} bg-black/[0.05] text-text ring-1 ring-inset ring-black/[0.06] hover:bg-black/[0.08]`,
-  danger: `${base} bg-neg-tint text-neg ring-1 ring-inset ring-neg/15 hover:bg-[#fbdcdc]`,
+  primary: `${base} bg-ink text-white hover:bg-[#1e3a6e] hover:shadow-[0_6px_18px_rgb(7_21_56/0.28)]`,
+  action: `${base} bg-action text-white shadow-[0_4px_14px_rgb(6_102_235/0.3)] hover:bg-[#2b7bff] hover:shadow-[0_8px_22px_rgb(6_102_235/0.45)]`,
+  secondary: `${base} bg-black/[0.05] text-text ring-1 ring-inset ring-black/[0.06] hover:bg-action-tint hover:text-action hover:ring-action/25`,
+  danger: `${base} bg-neg-tint text-neg ring-1 ring-inset ring-neg/15 hover:bg-[#fbdcdc] hover:ring-neg/30`,
+  /** On dark backgrounds. */
+  light: `${base} bg-white text-ink hover:bg-[#e6f0fd] hover:shadow-[0_0_0_3px_rgb(255_255_255/0.2)]`,
+  ghostLight: `${base} text-white ring-1 ring-inset ring-white/30 hover:bg-white/12 hover:ring-white/55`,
 };
 
 export function ButtonLink({ href, children, variant = "primary" }: { href: string; children: ReactNode; variant?: keyof typeof btn }) {

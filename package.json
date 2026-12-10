@@ -16,7 +16,7 @@
     "test:live": "LIVE_AEVUM=1 vitest run tests/live",
     "verify-tx": "tsx scripts/verify-tx.ts",
     "db:seed": "tsx scripts/seed.ts",
-    "test:e2e": "tsx tests/e2e/stage3.ts && tsx tests/e2e/stage5.ts && tsx tests/e2e/stage6.ts",
+    "test:e2e": "tsx tests/e2e/accounts.ts && tsx tests/e2e/stage3.ts && tsx tests/e2e/stage5.ts && tsx tests/e2e/stage6.ts",
     "test:pg": "vitest run tests/integration"
   },
   "dependencies": {

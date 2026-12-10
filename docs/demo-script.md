@@ -13,7 +13,8 @@ proves, reconciles and explains the payment. Then a mismatch, and how it's handl
       (use a fresh database, or rename the invoice reference, e.g. INV-2026-002).
 - [ ] Exceptions → **Load demo scenarios** once, so the exception centre has every type to show.
 - [ ] Open https://explorer-test.qday.info in a second tab.
-- [ ] Identity switcher (top right) set to **Maya Chen · Operator**.
+- [ ] On the landing page click **Try the demo** (signs in as **Maya Chen · Operator**). To show sign-up instead, create
+      two accounts beforehand (one operator, one approver) in separate browser profiles.
 
 ## Live
 
@@ -31,8 +32,9 @@ invoices."
 **1:20 Invoice (30 s).** Invoices → New: GlobalParts, **INV-2026-001**, amount **2.50**, description *Machine parts, PO-778*.
 Create, then **Submit for approval**. "Maya created it, so Maya can't approve it."
 
-**1:50 Maker-checker (30 s).** Switch identity to **Daniel Okafor · Approver**. Open the invoice → **Approve payment** with a
-note. "The approval snapshots the recipient and amount." Switch back to Maya.
+**1:50 Maker-checker (30 s).** User menu (top right) → **Switch to Daniel (Approver)**. His dashboard lists the invoice under
+*Waiting for your approval*. Open it → **Approve payment** with a note. "The approval snapshots the recipient and amount."
+Switch back to Maya from the same menu.
 
 **2:20 Pay (60 s).** **Review & pay**. Walk the pre-flight list (network, token, approved recipient, amount, balance).
 Click **Pay 2.50 tUSD8**, confirm in the wallet. "The app recorded the attempt before the wallet prompt; my key never

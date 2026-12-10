@@ -1,6 +1,6 @@
 # Working state
 
-_Last updated: 2026-12-10, Stage 7: deployed; live in-app payment pending._
+_Last updated: 2026-12-10, Stage 7: testing feedback addressed (accounts, dashboards, nav, hang fix); live in-app payment pending._
 Deadline: 2026-12-11 08:00 UTC. Live: https://settledesk-five.vercel.app · Repo: https://github.com/John-Capzz/settledesk
 
 ## Completed
@@ -36,6 +36,13 @@ pages (see `5347f3f`).
   `maxDuration = 60` on `/exceptions` and `/assistant`.
 - `tests/integration/postgres.test.ts` (`npm run test:pg`), `npm run test:e2e` runs stages 3, 5, 6.
 - Docs: `README.md`, `docs/deploy.md`, `docs/demo-script.md`; stale claims fixed in aevum-test, architecture, NOTICE.
+- **Production hang fixed (D18)**: idle pooled Postgres sockets died across Vercel suspension and froze every route;
+  `idle_timeout`/`max_lifetime`/`connect_timeout` + `attachDatabasePool`. Deployed as `58b044d`.
+- **Builder's testing feedback (D17, D19)**: landing page; email + password sign-up/login (operator or approver);
+  role dashboards with work queues; supplier read-only portal via one-time invite; "Try the demo" with Maya ⇄ Daniel
+  switch in the user menu; guided tour (auto for new accounts, restart from the menu); new header with "More" menu and
+  a mobile hamburger; button hover states; logo, favicon, apple icon and link-preview image; invoice number series;
+  maker-checker explained before clicking; loading skeleton, friendly error and 404 pages.
 
 ## Tested
 | Suite | Type | Result |
@@ -55,12 +62,18 @@ pages (see `5347f3f`).
 | Groq assistant on production, 4 questions on demo data | LIVE | grounded answers; rate limit → rules fallback observed and handled |
 | Unit suite after Groq + guardrails | LOCAL | **80 passed** |
 | `tsc`, `next build` | LOCAL | pass |
+| Production idle probe after the hang fix: first request after 0–600 s idle | LIVE | all 200, 0.6–3.0 s (before: every route stalled ≥60 s) |
+| unit after accounts work: + auth (9): hashing, sessions (hash-only, expiry), demo profiles, invites, number series, approver queue | LOCAL PGlite | **89 passed** |
+| test:pg incl. migration 0003; auth + numbering + queues through postgres.js on real Postgres | LOCAL real Postgres | **4/4** + script pass |
+| e2e accounts (26): landing, signup ×3 roles, tour, numbering, submit/approve without freeze, login, invite, portal isolation, demo switch, mobile menu | LOCAL browser, prod build | **26/26** (twice, fresh and populated DB) |
+| e2e stage3 / stage5 / stage6 after the auth change | LOCAL browser, prod build | **9/9, 8/8, 5/5** |
+| e2e stage4 payment UI on a fresh anvil fork | LOCAL FORK | **14/14** |
 
 ## Not done / known gaps
 - **Live Aevum payment through the app UI**: needs the builder's wallet (exact payment, then a deliberate partial).
 - Groq free tier ≈ 8K tokens/min: rapid consecutive questions fall back to the rules engine (with a notice).
 - Claude assistant path untested against the live API (needs a key). `npm audit` shows dev-only advisories in vitest deps; production audit is clean.
-- No real authentication (D9).
+- Accounts (D17): no email verification, password reset or login throttling; one shared workspace; anyone can choose approver.
 
 ## Next concrete task
 1. Builder: test on production (exact payment of INV-2026-001 + deliberate partial), send tx hashes.

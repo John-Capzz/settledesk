@@ -90,11 +90,27 @@ export async function currentApproval(q: Queryable, invoiceId: string) {
   return a?.decision === "approved" ? a : undefined;
 }
 
+/**
+ * Next number in the invoice series for a year: INV-<year>-<NNN>, one past the highest existing
+ * INV-<year>-n reference (any width). Demo references (DEMO-…) and free-form ones don't count.
+ */
+export async function nextInvoiceReference(q: Queryable, year = new Date().getUTCFullYear()): Promise<string> {
+  const prefix = `INV-${year}-`;
+  const [r] = await q.query<{ n: number | null }>(
+    `select max(substring(reference from $2)::int) as n from invoices where reference ~* $1`,
+    [`^INV-${year}-[0-9]{1,9}$`, `^INV-${year}-([0-9]+)$`]);
+  return prefix + String((r?.n ?? 0) + 1).padStart(3, "0");
+}
+
 export async function createInvoice(db: Db, actor: Actor, raw: unknown, opts: { isDemo?: boolean } = {}): Promise<Invoice> {
-  const r = invoiceInput.safeParse(raw);
+  // A blank reference takes the next number in the series (assigned inside the transaction).
+  const rawObj = (raw ?? {}) as Record<string, unknown>;
+  const auto = typeof rawObj.reference !== "string" || !rawObj.reference.trim();
+  const r = invoiceInput.safeParse(auto ? { ...rawObj, reference: "pending" } : raw);
   if (!r.success) throw new DomainError(firstIssue(r.error));
   const input = r.data;
   return db.tx(async (q) => {
+    if (auto) input.reference = await nextInvoiceReference(q);
     const s = await getSupplier(q, input.supplierId);
     if (!s) throw new DomainError("Supplier not found.");
     if (s.status !== "active") throw new DomainError(`Supplier ${s.name} is ${s.status}; invoices can't be created.`);

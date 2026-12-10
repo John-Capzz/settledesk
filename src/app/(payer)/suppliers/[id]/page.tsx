@@ -10,6 +10,7 @@ import { getSupplier, listWallets } from "@/features/suppliers/service";
 import { listInvoices, outstanding } from "@/features/invoices/service";
 import { listAttempts } from "@/features/payments/queries";
 import { listAudit } from "@/features/audit/service";
+import { InviteSupplier } from "@/components/InviteSupplier";
 
 export default async function SupplierPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -61,7 +62,7 @@ export default async function SupplierPage({ params }: { params: Promise<{ id: s
                 </div>
               </details>
             ) : (
-              <p className="text-xs text-muted">Only an approver can change the approved wallet. Switch identity in the header (top right).</p>
+              <p className="text-xs text-muted">Only an approver can change the approved wallet. In the demo, open your name (top right) and switch to Daniel.</p>
             )}
           </div>
         </Card>
@@ -132,6 +133,9 @@ export default async function SupplierPage({ params }: { params: Promise<{ id: s
           </ul>
         </Card>
       </div>
+      <Card className="mt-6" title="Supplier portal" description="Give this supplier a read-only view of their invoices and the payments they've received, with chain evidence. They sign up through a one-time invite link.">
+        {s.is_demo ? <p className="text-sm text-muted">Not available for demo suppliers.</p> : <InviteSupplier supplierId={s.id} />}
+      </Card>
     </>
   );
 }

@@ -4,6 +4,7 @@
  *   BASE=https://<your-app>.vercel.app SHOTS=<dir> npx tsx tests/e2e/smoke-prod.ts
  */
 import { chromium, type Page } from "playwright";
+import { demoAs } from "./demo-login";
 
 const BASE = process.env.BASE;
 if (!BASE) throw new Error("Set BASE to the deployed URL");
@@ -26,6 +27,9 @@ const errors: string[] = [];
 page.on("pageerror", (e) => errors.push(e.message));
 try {
   await page.goto(`${BASE}/`);
+  await check(page, "landing page renders with sign up and demo", has(page, "Try the demo, no sign-up"));
+  await demoAs(page, BASE, "operator");
+  await page.goto(`${BASE}/dashboard`);
   await check(page, "overview renders with totals and demo journey", (async () =>
     (await has(page, "Total payable")) && (await has(page, /Demo journey/)))());
 

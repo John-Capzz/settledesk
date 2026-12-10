@@ -5,6 +5,7 @@
  * The tx-hash step reads the LIVE Aevum RPC (read-only) for the Stage 2 proof-of-life transaction.
  */
 import { chromium, type Page } from "playwright";
+import { demoAs } from "./demo-login";
 
 const BASE = process.env.BASE ?? "http://localhost:3124";
 const SHOTS = process.env.SHOTS;
@@ -23,7 +24,8 @@ const has = (page: Page, text: string | RegExp) => page.getByText(text).first().
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1360, height: 900 } });
 try {
-  await page.goto(`${BASE}/`);
+  await demoAs(page, BASE, "operator");
+  await page.goto(`${BASE}/dashboard`);
   await page.fill('input[name="q"]', "Why isn't DEMO-PART-01 reconciled?");
   await page.press('input[name="q"]', "Enter");
   await page.waitForURL(/\/assistant\?q=/);
@@ -32,7 +34,8 @@ try {
 
   await page.click('a:has-text("Open DEMO-PART-01")');
   await page.waitForURL(/\/invoices\//);
-  await check(page, "answer links to the invoice it cites", has(page, "DEMO-PART-01"));
+  await check(page, "answer links to the invoice it cites",
+    page.getByRole("heading", { name: "DEMO-PART-01" }).waitFor({ timeout: 15000 }).then(() => true, () => false));
 
   await page.goto(`${BASE}/assistant`);
   await page.click('a:has-text("What needs attention right now?")');

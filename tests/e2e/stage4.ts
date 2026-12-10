@@ -11,6 +11,7 @@
  *   BASE=http://localhost:3125 npx tsx tests/e2e/stage4.ts
  */
 import { chromium, type Page } from "playwright";
+import { demoAs } from "./demo-login";
 
 const BASE = process.env.BASE ?? "http://localhost:3125";
 const FORK = process.env.FORK_RPC ?? "http://127.0.0.1:8556";
@@ -88,9 +89,7 @@ async function setupInvoice(page: Page, ref: string, amount: string): Promise<st
 
 async function setActor(page: Page, label: string) {
   // Switcher auto-submits on change; option labels are "Name · Role".
-  const [name, role] = [label.replace(/ \(.*\)/, ""), /Approver/.test(label) ? "Approver" : "Operator"];
-  await page.selectOption('select[name="actorId"]', { label: `${name} · ${role}` });
-  await page.waitForTimeout(1200);
+  await demoAs(page, BASE, /Approver/.test(label) ? "approver" : "operator");
 }
 
 /** Pay from the open pay page; mine blocks so the server sees >= 3 confirmations. */
@@ -112,6 +111,7 @@ const ctx = await browser.newContext({ viewport: { width: 1360, height: 900 } })
 await ctx.addInitScript(walletScript);
 const page = await ctx.newPage();
 try {
+  await demoAs(page, BASE, "operator");
   // Supplier with approved wallet
   await page.goto(`${BASE}/suppliers/new`);
   await page.fill('input[name="name"]', `E2E Supplier ${tag}`);
