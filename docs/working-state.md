@@ -1,6 +1,6 @@
 # Working state
 
-_Last updated: 2026-12-10, Stage 7: live in-app exact + partial payments verified on Aevum; testing feedback addressed._
+_Last updated: 2026-12-10, final audit: payer attribution fixed (D21–D24), deployed `af0dcf5`; see docs/final-audit.md._
 Deadline: 2026-12-11 08:00 UTC. Live: https://settledesk-five.vercel.app · Repo: https://github.com/John-Capzz/settledesk
 
 ## Completed
@@ -90,4 +90,5 @@ pages (see `5347f3f`).
 - Same supplier wallet in two workspaces: an unknown inbound transfer is recorded only in the first workspace to scan it (D20).
 
 ## Next concrete task
-1. Record the demo (docs/demo-script.md). Live exact + partial payments are done and verified (aevum-test.md).
+1. Record the demo video with docs/demo-script.md (Plan B needs no new transaction).
+2. Submit on DoraHacks before 2026-12-11 08:00 UTC (docs/submission-checklist.md).

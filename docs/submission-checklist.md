@@ -1,6 +1,6 @@
 # Submission checklist: QDay Aevum Builder Challenge
 
-Deadline: **2026-12-11 08:00 UTC (09:00 WAT)**.
+Deadline: **2026-12-11 08:00 UTC (09:00 WAT)**. Deadlines are firm (official page, checked 2026-12-10).
 
 ## Requirements
 
@@ -20,7 +20,10 @@ Deadline: **2026-12-11 08:00 UTC (09:00 WAT)**.
 - [ ] Open the repo in a private/incognito window: public, README renders, licence visible.
 - [ ] Open the live app in incognito: landing page → Try the demo → dashboard loads.
 - [ ] Explorer links in the README open the three transactions.
-- [ ] Submission form: project name **SettleDesk**, repo URL, live URL, video URL, short description (below), team details.
+- [ ] Submit on **DoraHacks**: https://dorahacks.io/hackathon/qday/detail (register and submit on the same page): project
+      name **SettleDesk**, repo URL, live URL, video URL, short description (below), team details. Track: **Invoice Payments**.
+- [ ] Diary note: if selected for the top 5, **at least one team member must attend the live 3–5 minute demo on
+      Dec 15, 06:00 UTC** (a pre-recorded video can't replace attendance). The same demo script works live.
 
 ## Short description (paste-ready)
 
