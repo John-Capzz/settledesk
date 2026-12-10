@@ -15,6 +15,9 @@ import { changeWallet, createSupplier, registerWallet, updateSupplier } from "@/
 import { approveInvoice, cancelInvoice, createInvoice, rejectInvoice, submitForApproval } from "@/features/invoices/service";
 import { attachTxHash, cancelAttempt, preparePayment, processAttempt, type PaymentPlan } from "@/features/payments/service";
 import { aevumClient } from "@/lib/chain/client";
+import { addExceptionNote, changeExceptionStatus, type ExceptionStatus } from "@/features/exceptions/service";
+import { chainLogReader, scanSupplierTransfers } from "@/features/reconciliation/scanner";
+import { loadDemoScenarios } from "@/features/demo/scenarios";
 
 export interface ActionResult {
   error?: string;
@@ -135,4 +138,36 @@ export async function recheckAttemptAction(_: ActionResult, f: FormData): Promis
     msg = `Checked on Aevum: ${res.status}${res.outcomes.length ? ` (${res.outcomes.join(", ")})` : ""}. ${res.explanation ?? ""}`;
   });
   return r.error ? r : { ok: msg };
+}
+
+// ── Exceptions ──────────────────────────────────────────────────────────────
+
+export async function changeExceptionStatusAction(_: ActionResult, f: FormData): Promise<ActionResult> {
+  const to = str(f, "to") as ExceptionStatus;
+  return run(async () => changeExceptionStatus(await db(), await currentActor(), str(f, "id") ?? "", to, str(f, "note") ?? ""),
+    `Status changed to ${to?.replace(/_/g, " ")}.`);
+}
+
+export async function addExceptionNoteAction(_: ActionResult, f: FormData): Promise<ActionResult> {
+  return run(async () => addExceptionNote(await db(), await currentActor(), str(f, "id") ?? "", str(f, "note") ?? ""), "Note added.");
+}
+
+/** Read-only chain scan: finds tUSD8 that reached supplier wallets but is not yet known to SettleDesk. */
+export async function scanAevumAction(_: ActionResult): Promise<ActionResult> {
+  let msg = "";
+  const r = await run(async () => {
+    const rep = await scanSupplierTransfers(await db(), chainLogReader(aevumClient()), { actor: await currentActor() });
+    msg = rep.skipped
+      ? `Nothing to scan: ${rep.skipped}`
+      : `Scanned Aevum blocks ${rep.fromBlock}–${rep.toBlock}: ${rep.logs} transfer(s) into supplier wallets, ${rep.alreadyKnown} already known, ` +
+        `${rep.attemptsFinalised} payment(s) finalised, ${rep.syncRecovered} recovered, ${rep.unmatched} unmatched.`;
+  });
+  return r.error ? r : { ok: msg };
+}
+
+/** Loads labelled DEMO fixtures for exception types that are hard to reproduce on testnet. Never touches the chain. */
+export async function loadDemoScenariosAction(_: ActionResult): Promise<ActionResult> {
+  let n = 0;
+  const r = await run(async () => { n = (await loadDemoScenarios(await db())).length; });
+  return r.error ? r : { ok: `Loaded ${n} labelled demo scenarios.` };
 }

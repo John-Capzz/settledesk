@@ -65,38 +65,38 @@ export default function ProofPage() {
     <main className="mx-auto max-w-3xl space-y-6 p-8">
       <header>
         <h1 className="text-2xl font-semibold">Aevum proof of life</h1>
-        <p className="text-sm text-zinc-600">Testnet only. Sends tUSD8 on QDay Aevum Testnet (chain {AEVUM_CHAIN_ID}). No real money moves.</p>
+        <p className="text-sm text-muted">Testnet only. Sends tUSD8 on QDay Aevum Testnet (chain {AEVUM_CHAIN_ID}). No real money moves.</p>
       </header>
 
-      <section className="rounded-lg border border-zinc-200 bg-white p-5">
+      <section className="rounded-lg border border-line bg-white p-5">
         <h2 className="font-medium">1. Wallet</h2>
         {!isConnected ? (
           <div className="mt-3 flex flex-wrap gap-2">
             {connectors.map((c) => (
               <button key={c.uid} onClick={() => connect({ connector: c })} disabled={connecting}
-                className="rounded-md bg-zinc-900 px-3 py-2 text-sm text-white disabled:opacity-50">
+                className="rounded-md bg-ink px-3 py-2 text-sm text-white disabled:opacity-50">
                 Connect {c.name}
               </button>
             ))}
-            {connectError && <p className="text-sm text-red-700">{connectError.message}</p>}
+            {connectError && <p className="text-sm text-neg">{connectError.message}</p>}
           </div>
         ) : (
           <div className="mt-3 space-y-1 text-sm">
             <p>Address: <span className="font-mono">{address}</span></p>
-            <p>Network: {onAevum ? <b className="text-emerald-700">Aevum Testnet ✓</b> : <b className="text-amber-700">Wrong network (chain {chainId})</b>}</p>
+            <p>Network: {onAevum ? <b className="text-pos">Aevum Testnet ✓</b> : <b className="text-warn">Wrong network (chain {chainId})</b>}</p>
             {!onAevum && (
               <button onClick={() => switchChain({ chainId: AEVUM_CHAIN_ID })} disabled={switching}
                 className="rounded-md border px-3 py-1.5">Switch to Aevum Testnet</button>
             )}
-            {switchError && <p className="text-red-700">{switchError.message.split("\n")[0]}</p>}
+            {switchError && <p className="text-neg">{switchError.message.split("\n")[0]}</p>}
             <p>tQDAY (gas): {gas.data ? gas.data.formatted : gas.isLoading ? "…" : "unavailable"}</p>
             <p>tUSD8: {tusd8.data !== undefined ? formatAmount(tusd8.data) : tusd8.isLoading ? "…" : "unavailable"}</p>
-            <button onClick={() => disconnect()} className="text-xs text-zinc-500 underline">Disconnect</button>
+            <button onClick={() => disconnect()} className="text-xs text-muted underline">Disconnect</button>
           </div>
         )}
       </section>
 
-      <section className="rounded-lg border border-zinc-200 bg-white p-5">
+      <section className="rounded-lg border border-line bg-white p-5">
         <h2 className="font-medium">2. Send a small tUSD8 transfer</h2>
         <div className="mt-3 grid gap-3 text-sm">
           <label className="grid gap-1">Recipient
@@ -106,24 +106,24 @@ export default function ProofPage() {
             <input value={amount} onChange={(e) => setAmount(e.target.value)} className="rounded border px-2 py-1.5 font-mono" />
           </label>
           <button onClick={() => void send().catch(() => {})} disabled={!isConnected || signing}
-            className="w-fit rounded-md bg-zinc-900 px-3 py-2 text-white disabled:opacity-50">
+            className="w-fit rounded-md bg-ink px-3 py-2 text-white disabled:opacity-50">
             {signing ? "Confirm in your wallet…" : "Send tUSD8"}
           </button>
-          {formError && <p className="text-red-700">{formError}</p>}
-          {writeError && <p className="text-red-700">{writeError.message.split("\n")[0]}</p>}
+          {formError && <p className="text-neg">{formError}</p>}
+          {writeError && <p className="text-neg">{writeError.message.split("\n")[0]}</p>}
         </div>
       </section>
 
       {hash && (
-        <section className="rounded-lg border border-zinc-200 bg-white p-5 text-sm">
+        <section className="rounded-lg border border-line bg-white p-5 text-sm">
           <h2 className="font-medium">3. Independent verification</h2>
           <p className="mt-2">Wallet returned hash: <a className="font-mono underline" href={links.tx(hash)} target="_blank">{hash}</a></p>
-          <p className="text-zinc-500">A hash is not proof of payment. The server reads the receipt from the Aevum RPC.</p>
+          <p className="text-muted">A hash is not proof of payment. The server reads the receipt from the Aevum RPC.</p>
           <p className="mt-2">Status: <b>{evidence?.status ?? "checking…"}</b>{evidence?.confirmations && ` (${evidence.confirmations} confirmations)`}</p>
           {polls > 60 && !evidence?.status.match(/confirmed|reverted/) && (
-            <p className="text-amber-700">Still unconfirmed after ~3 minutes. Status is UNKNOWN, not failed. Check the explorer.</p>
+            <p className="text-warn">Still unconfirmed after ~3 minutes. Status is UNKNOWN, not failed. Check the explorer.</p>
           )}
-          {evidence && <pre className="mt-3 overflow-x-auto rounded bg-zinc-50 p-3 text-xs">{JSON.stringify(evidence, null, 2)}</pre>}
+          {evidence && <pre className="mt-3 overflow-x-auto rounded bg-canvas p-3 text-xs">{JSON.stringify(evidence, null, 2)}</pre>}
         </section>
       )}
     </main>

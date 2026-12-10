@@ -30,17 +30,17 @@ export default async function SupplierPage({ params }: { params: Promise<{ id: s
         <Card title="Approved payment destination">
           {active ? (
             <KV items={[
-              ["Wallet", <Addr key="a" value={active.address} full />],
+              ["Wallet", <Addr key="a" value={active.address} full demo={s.is_demo} />],
               ["Network", `${active.network} (chain ${active.chain_id})`],
               ["Approved by", active.approved_by_label ?? "—"],
               ["Since", <DateTime key="d" value={active.created_at} />],
               ["Note", active.approval_note ?? "—"],
             ]} />
           ) : (
-            <p className="text-sm text-amber-700">No approved wallet. Invoices for this supplier can&apos;t be approved for payment.</p>
+            <p className="text-sm text-warn">No approved wallet. Invoices for this supplier can&apos;t be approved for payment.</p>
           )}
-          <p className="mt-4 text-xs text-zinc-500">An approved wallet is a payment destination, not proof of the supplier&apos;s legal identity.</p>
-          <div className="mt-5 border-t border-zinc-100 pt-4">
+          <p className="mt-4 text-xs text-muted">An approved wallet is a payment destination, not proof of the supplier&apos;s legal identity.</p>
+          <div className="mt-5 border-t border-line pt-4">
             {!active ? (
               <ActionForm action={registerWalletAction} submit="Register wallet" hidden={{ supplierId: id }}>
                 <Field label="Aevum wallet address" name="address" placeholder="0x…" required />
@@ -48,8 +48,8 @@ export default async function SupplierPage({ params }: { params: Promise<{ id: s
               </ActionForm>
             ) : canApprove(actor) ? (
               <details>
-                <summary className="cursor-pointer text-sm font-medium text-zinc-800">Change approved wallet…</summary>
-                <div className="mt-3 rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+                <summary className="cursor-pointer text-sm font-medium text-text">Change approved wallet…</summary>
+                <div className="mt-3 rounded-md border border-warn/20 bg-warn-tint p-3 text-xs text-warn">
                   Wallet changes are a common fraud vector. Confirm the change with the supplier through a known contact channel.
                   Approved-but-unpaid invoices will need re-approval.
                 </div>
@@ -61,7 +61,7 @@ export default async function SupplierPage({ params }: { params: Promise<{ id: s
                 </div>
               </details>
             ) : (
-              <p className="text-xs text-zinc-500">Only an approver can change the approved wallet. Switch identity in the sidebar.</p>
+              <p className="text-xs text-muted">Only an approver can change the approved wallet. Switch identity in the header (top right).</p>
             )}
           </div>
         </Card>
@@ -75,7 +75,7 @@ export default async function SupplierPage({ params }: { params: Promise<{ id: s
               <Field label="Contact email" name="contactEmail" defaultValue={s.contact_email ?? ""} />
             </div>
           </ActionForm>
-          <div className="mt-4 text-xs text-zinc-500">Registered <DateTime value={s.created_at} dateOnly /> · Outstanding <Money value={owed} /></div>
+          <div className="mt-4 text-xs text-muted">Registered <DateTime value={s.created_at} dateOnly /> · Outstanding <Money value={owed} /></div>
         </Card>
       </div>
 
@@ -101,8 +101,8 @@ export default async function SupplierPage({ params }: { params: Promise<{ id: s
                 <Td><DateTime value={a.created_at} /></Td>
                 <Td><Link className="hover:underline" href={`/invoices/${a.invoice_id}`}>{a.invoice_reference}</Link>{a.is_demo && <DemoTag />}</Td>
                 <Td><Money value={a.amount} /></Td>
-                <Td><Addr value={a.recipient_address} /></Td>
-                <Td><TxLink hash={a.tx_hash} /></Td>
+                <Td><Addr value={a.recipient_address} demo={a.is_demo} /></Td>
+                <Td><TxLink hash={a.tx_hash} demo={a.is_demo} /></Td>
                 <Td><Badge status={a.status} />{a.outcome && <span className="ml-1"><Badge status={a.outcome} /></span>}</Td>
               </tr>
             ))}
@@ -113,12 +113,12 @@ export default async function SupplierPage({ params }: { params: Promise<{ id: s
           <Table head={["Address", "Status", "Approved by", "Registered", "Revoked", "Note / reason"]}>
             {wallets.map((w) => (
               <tr key={w.id}>
-                <Td><Addr value={w.address} /></Td>
+                <Td><Addr value={w.address} demo={s.is_demo} /></Td>
                 <Td><Badge status={w.status} /></Td>
                 <Td>{w.approved_by_label ?? "—"}</Td>
                 <Td><DateTime value={w.created_at} /></Td>
                 <Td><DateTime value={w.revoked_at} /></Td>
-                <Td className="text-zinc-600">{w.revoke_reason ?? w.approval_note ?? "—"}</Td>
+                <Td className="text-muted">{w.revoke_reason ?? w.approval_note ?? "—"}</Td>
               </tr>
             ))}
           </Table>
@@ -127,7 +127,7 @@ export default async function SupplierPage({ params }: { params: Promise<{ id: s
         <Card title="Audit history">
           <ul className="space-y-2 text-sm">
             {audit.map((a) => (
-              <li key={a.id} className="flex gap-3"><span className="w-36 shrink-0 text-zinc-500"><DateTime value={a.occurred_at} /></span><span>{a.summary} <span className="text-zinc-500">by {a.actor_label}</span></span></li>
+              <li key={a.id} className="flex gap-3"><span className="w-36 shrink-0 text-muted"><DateTime value={a.occurred_at} /></span><span>{a.summary} <span className="text-muted">by {a.actor_label}</span></span></li>
             ))}
           </ul>
         </Card>

@@ -5,7 +5,12 @@
 import type { Actor } from "@/lib/actor";
 import type { Queryable } from "@/lib/database/driver";
 import { recordAudit } from "@/features/audit/service";
-import type { ExceptionDraft } from "@/features/reconciliation/engine";
+import { z } from "zod";
+import { canApprove } from "@/lib/actor";
+import type { Db } from "@/lib/database/driver";
+import { DomainError } from "@/lib/errors";
+import { BLOCKING_EXCEPTIONS, type ExceptionDraft, type ExceptionType } from "@/features/reconciliation/engine";
+import { recomputeInvoiceStatus } from "@/features/reconciliation/service";
 
 export interface ExceptionLinks {
   invoiceId?: string | null;
@@ -50,4 +55,118 @@ export async function systemResolve(q: Queryable, actor: Actor, dedupeKey: strin
       [e.id, actor.id || null, note, e.status]);
     await recordAudit(q, actor, { action: "exception.resolved", entityType: "exception", entityId: e.id, summary: `${e.reference} resolved by system: ${note}` });
   }
+}
+
+// ── Exception centre: read + human workflow ────────────────────────────────
+
+export type ExceptionStatus = "open" | "investigating" | "awaiting_action" | "resolved" | "closed";
+
+export interface ExceptionRow {
+  id: string;
+  reference: string;
+  type: ExceptionType;
+  severity: "low" | "medium" | "high" | "critical";
+  status: ExceptionStatus;
+  title: string;
+  description: string;
+  recommended_action: string;
+  resolution_notes: string | null;
+  evidence: Record<string, unknown>;
+  is_demo: boolean;
+  created_at: string;
+  updated_at: string;
+  invoice_id: string | null;
+  invoice_reference: string | null;
+  supplier_id: string | null;
+  supplier_name: string | null;
+  payment_attempt_id: string | null;
+  verified_transfer_id: string | null;
+  reconciliation_result_id: string | null;
+}
+
+export interface ExceptionNote {
+  id: string;
+  author_label: string | null;
+  body: string;
+  status_from: string | null;
+  status_to: string | null;
+  created_at: string;
+}
+
+const SELECT_EXC = `select e.*, i.reference as invoice_reference, s.name as supplier_name
+  from exceptions e left join invoices i on i.id = e.invoice_id left join suppliers s on s.id = e.supplier_id`;
+
+const SEVERITY_ORDER = `case e.severity when 'critical' then 0 when 'high' then 1 when 'medium' then 2 else 3 end`;
+
+export async function listExceptions(q: Queryable, f: { status?: string; open?: boolean; invoiceId?: string } = {}): Promise<ExceptionRow[]> {
+  const where: string[] = [];
+  const p: unknown[] = [];
+  if (f.open) where.push(`e.status in ('open','investigating','awaiting_action')`);
+  if (f.status) { p.push(f.status); where.push(`e.status = $${p.length}`); }
+  if (f.invoiceId) { p.push(f.invoiceId); where.push(`e.invoice_id = $${p.length}`); }
+  return q.query<ExceptionRow>(`${SELECT_EXC} ${where.length ? "where " + where.join(" and ") : ""}
+    order by (e.status in ('resolved','closed')), ${SEVERITY_ORDER}, e.created_at desc`, p);
+}
+
+export async function getException(q: Queryable, idOrRef: string): Promise<ExceptionRow | undefined> {
+  const byId = z.string().uuid().safeParse(idOrRef).success;
+  return (await q.query<ExceptionRow>(`${SELECT_EXC} where ${byId ? "e.id = $1" : "upper(e.reference) = upper($1)"}`, [idOrRef]))[0];
+}
+
+export async function listNotes(q: Queryable, exceptionId: string): Promise<ExceptionNote[]> {
+  return q.query<ExceptionNote>(
+    `select n.id, coalesce(p.display_name, 'SettleDesk system') as author_label, n.body, n.status_from, n.status_to, n.created_at
+     from exception_notes n left join profiles p on p.id = n.author_id where n.exception_id = $1 order by n.created_at`, [exceptionId]);
+}
+
+export const TRANSITIONS: Record<ExceptionStatus, ExceptionStatus[]> = {
+  open: ["investigating", "awaiting_action", "resolved"],
+  investigating: ["awaiting_action", "resolved"],
+  awaiting_action: ["investigating", "resolved"],
+  resolved: ["closed", "investigating"],
+  closed: [],
+};
+
+/**
+ * Human status change. Resolving / closing an exception that blocks "paid" (overpayment, duplicate,
+ * wrong recipient, unmatched) is a consequential decision: approver only, with a written resolution.
+ * Resolution never moves funds and never edits verified evidence; it records a human decision.
+ */
+export async function changeExceptionStatus(db: Db, actor: Actor, id: string, to: ExceptionStatus, note: string) {
+  const body = note?.trim() ?? "";
+  return db.tx(async (q) => {
+    const [e] = await q.query<{ id: string; reference: string; status: ExceptionStatus; type: ExceptionType; invoice_id: string | null }>(
+      `select id, reference, status, type, invoice_id from exceptions where id = $1 for update`, [id]);
+    if (!e) throw new DomainError("Exception not found.", "not_found");
+    if (!TRANSITIONS[e.status].includes(to)) throw new DomainError(`Can't move ${e.reference} from ${e.status.replace(/_/g, " ")} to ${to.replace(/_/g, " ")}.`);
+    const finalising = to === "resolved" || to === "closed";
+    if (finalising && body.length < 10) throw new DomainError("Write a resolution note (at least 10 characters) explaining what was decided.");
+    if (!finalising && body.length < 3) throw new DomainError("Add a short note explaining the change.");
+    if (finalising && BLOCKING_EXCEPTIONS.includes(e.type) && !canApprove(actor)) {
+      throw new DomainError("Only an approver can resolve this type of exception, because it affects whether the invoice counts as paid.", "forbidden");
+    }
+    await q.query(
+      `update exceptions set status = $2, updated_at = now(),
+         resolution_notes = case when $3 then coalesce(resolution_notes || E'\\n', '') || $4 else resolution_notes end
+       where id = $1`, [id, to, finalising, `${actor.label}: ${body}`]);
+    await q.query(`insert into exception_notes (exception_id, author_id, body, status_from, status_to) values ($1,$2,$3,$4,$5)`,
+      [id, actor.id || null, body, e.status, to]);
+    await recordAudit(q, actor, {
+      action: "exception.status_changed", entityType: "exception", entityId: id,
+      summary: `${e.reference}: ${e.status} → ${to}. ${body.slice(0, 160)}`, data: { from: e.status, to, note: body },
+    });
+    if (e.invoice_id) await recomputeInvoiceStatus(q, actor, e.invoice_id);
+  });
+}
+
+export async function addExceptionNote(db: Db, actor: Actor, id: string, note: string) {
+  const body = note?.trim() ?? "";
+  if (body.length < 3) throw new DomainError("Note is empty.");
+  return db.tx(async (q) => {
+    const [e] = await q.query<{ reference: string }>(`select reference from exceptions where id = $1`, [id]);
+    if (!e) throw new DomainError("Exception not found.", "not_found");
+    await q.query(`insert into exception_notes (exception_id, author_id, body) values ($1,$2,$3)`, [id, actor.id || null, body]);
+    await q.query(`update exceptions set updated_at = now() where id = $1`, [id]);
+    await recordAudit(q, actor, { action: "exception.note_added", entityType: "exception", entityId: id, summary: `Note on ${e.reference}: ${body.slice(0, 160)}` });
+  });
 }

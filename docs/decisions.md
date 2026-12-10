@@ -55,3 +55,22 @@ so input survives a server-side validation error. Found by the browser E2E test.
 ### D12. Wallet change forces re-approval
 An approval snapshots the recipient. When the approved wallet changes, approved-but-unpaid invoices
 return to `awaiting_approval`, because the approval was given for a different destination.
+
+### D13. UI redesign inspired by the Avvyren template (Stage 5)
+The builder found the first UI hard to understand and test. The layout, type scale and palette are inspired by the free
+Avvyren Framer template (dark rounded top nav with pill tabs, a "sky" hero, white cards on a light canvas, pill buttons).
+It is original code and Tailwind tokens; no template files or assets are copied. Testing aids: a 9-step demo-journey card
+on the Overview with the next step highlighted, a lifecycle stepper and "Next step" card on each invoice, and plain-language
+help notes. The sidebar became a top nav; the identity switcher submits on change.
+
+### D14. Chain scanner and labelled demo fixtures for exceptions (Stage 5)
+`features/reconciliation/scanner.ts` reads tUSD8 `Transfer` logs into every registered supplier wallet (active or revoked)
+in ≤1,000-block chunks, only up to blocks with MIN_CONFIRMATIONS, from a stored cursor. A known hash finishes its attempt
+through the normal path; a hash-less attempt with the same payer, recipient and amount is **application sync failure**
+(state recovered from chain evidence, exception kept open so the gap is visible); anything else is **unmatched**. Re-scans
+create nothing new.
+With about 5 faucet tUSD8, overpayment, duplicate, wrong recipient, sync failure and unmatched are hard to show live.
+`features/demo/scenarios.ts` runs the **real** services against an in-process fixture chain and flags every record `is_demo`.
+Fixture hashes and addresses are synthetic, rendered as plain text (never explorer links), and never described as Aevum evidence.
+Resolving an exception records a human decision and never moves money. Blocking types (overpayment, duplicate, wrong
+recipient, unmatched) need an approver and a written note.

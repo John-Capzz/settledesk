@@ -38,8 +38,8 @@ export function ActionForm({ action, children, submit, variant = "primary", clas
       {children}
       <div className="flex flex-wrap items-center gap-3">
         <button type="submit" disabled={pending} className={btn[variant]}>{pending ? "Working…" : submit}</button>
-        {!pending && state.error && <p role="alert" className="text-sm text-red-700">{state.error}</p>}
-        {!pending && state.ok && <p className="text-sm text-emerald-700">{state.ok}</p>}
+        {!pending && state.error && <p role="alert" className="text-sm text-neg">{state.error}</p>}
+        {!pending && state.ok && <p className="text-sm text-pos">{state.ok}</p>}
       </div>
     </form>
   );

@@ -53,9 +53,9 @@ try {
   await page.waitForTimeout(800);
   await check(page, "submitted; operator cannot approve", (async () => (await has(page, "Awaiting approval")) && (await has(page, /Waiting for an approver/)))());
 
-  await page.selectOption('select[name="actorId"]', { label: "Daniel Okafor (Finance Approver)" });
-  await page.click('button:has-text("Switch")');
-  await page.waitForTimeout(800);
+  // Switcher auto-submits on change (no button).
+  await page.selectOption('select[name="actorId"]', { label: "Daniel Okafor · Approver" });
+  await page.waitForTimeout(1200);
   await page.goto(invoiceUrl);
   await page.fill('input[name="note"] >> nth=0', "Matches PO-778 and goods receipt");
   await page.click('button:has-text("Approve payment")');

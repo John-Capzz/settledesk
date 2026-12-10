@@ -127,28 +127,28 @@ export function PayPanel(props: Props) {
     <div className="grid gap-6 lg:grid-cols-5">
       <Card title="Payment review" className="lg:col-span-3">
         <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2.5 text-sm">
-          <dt className="text-zinc-500">Supplier</dt><dd className="font-medium">{invoice.supplierName}</dd>
-          <dt className="text-zinc-500">Invoice</dt><dd>{invoice.reference} · <Money value={invoice.amount} /> (settled <Money value={invoice.settled} />)</dd>
-          <dt className="text-zinc-500">Pay to</dt><dd>{recipient ? <Addr value={recipient} full /> : "—"}</dd>
-          <dt className="text-zinc-500">Approved recipient</dt><dd>{approvedRecipient ? <Addr value={approvedRecipient} full /> : "—"}</dd>
-          <dt className="text-zinc-500">Token</dt><dd>tUSD8 · <Addr value={TUSD8_ADDRESS} full /></dd>
-          <dt className="text-zinc-500">Network</dt><dd>QDay Aevum Testnet (chain {AEVUM_CHAIN_ID})</dd>
-          <dt className="text-zinc-500">Method</dt><dd>Direct ERC-20 <code className="text-xs">transfer</code> from your wallet. No token allowance is requested.</dd>
+          <dt className="text-muted">Supplier</dt><dd className="font-medium">{invoice.supplierName}</dd>
+          <dt className="text-muted">Invoice</dt><dd>{invoice.reference} · <Money value={invoice.amount} /> (settled <Money value={invoice.settled} />)</dd>
+          <dt className="text-muted">Pay to</dt><dd>{recipient ? <Addr value={recipient} full /> : "—"}</dd>
+          <dt className="text-muted">Approved recipient</dt><dd>{approvedRecipient ? <Addr value={approvedRecipient} full /> : "—"}</dd>
+          <dt className="text-muted">Token</dt><dd>tUSD8 · <Addr value={TUSD8_ADDRESS} full /></dd>
+          <dt className="text-muted">Network</dt><dd>QDay Aevum Testnet (chain {AEVUM_CHAIN_ID})</dd>
+          <dt className="text-muted">Method</dt><dd>Direct ERC-20 <code className="text-xs">transfer</code> from your wallet. No token allowance is requested.</dd>
         </dl>
 
-        <div className="mt-6 rounded-md border border-zinc-200 bg-zinc-50 p-4">
-          <div className="text-xs uppercase tracking-wide text-zinc-500">Amount to send</div>
+        <div className="mt-6 rounded-md border border-line bg-canvas p-4">
+          <div className="text-xs uppercase tracking-wide text-muted">Amount to send</div>
           <div className="mt-1 text-2xl font-semibold">{amount !== null ? <Money value={amount} /> : "—"}</div>
-          <label className="mt-3 flex items-center gap-2 text-sm text-zinc-700">
+          <label className="mt-3 flex items-center gap-2 text-sm text-text">
             <input type="checkbox" checked={custom} onChange={(e) => setCustom(e.target.checked)} disabled={phase.k !== "review" && phase.k !== "error"} />
             Pay a different amount
           </label>
           {custom && (
             <div className="mt-2 space-y-1.5">
               <input value={customAmount} onChange={(e) => setCustomAmount(e.target.value)} placeholder={formatAmount(invoice.outstanding, 6, { grouping: false })} className={`${inputCls} max-w-48 font-mono`} />
-              {amountError && <p className="text-sm text-red-700">{amountError}</p>}
+              {amountError && <p className="text-sm text-neg">{amountError}</p>}
               {amount !== null && amount !== BigInt(invoice.outstanding) && (
-                <p className="text-sm text-amber-800">
+                <p className="text-sm text-warn">
                   This differs from the <Money value={invoice.outstanding} /> outstanding. SettleDesk will record a
                   {amount < BigInt(invoice.outstanding) ? " partial payment" : "n overpayment"} exception after verification.
                 </p>
@@ -163,23 +163,23 @@ export function PayPanel(props: Props) {
               {amount !== null ? <>Pay {formatAmount(amount)} tUSD8</> : "Pay"}
             </button>
           )}
-          {phase.k === "preparing" && <span className="text-sm text-zinc-600">Recording payment attempt…</span>}
-          {phase.k === "signing" && <span className="text-sm text-zinc-600">Confirm the transfer in your wallet…</span>}
-          {!ready && phase.k === "review" && <span className="text-sm text-zinc-500">Resolve the checks on the right to continue.</span>}
+          {phase.k === "preparing" && <span className="text-sm text-muted">Recording payment attempt…</span>}
+          {phase.k === "signing" && <span className="text-sm text-muted">Confirm the transfer in your wallet…</span>}
+          {!ready && phase.k === "review" && <span className="text-sm text-muted">Resolve the checks on the right to continue.</span>}
         </div>
-        {phase.k === "error" && <p role="alert" className="mt-3 text-sm text-red-700">{phase.message}</p>}
-        {switchError && <p className="mt-3 text-sm text-red-700">{switchError.message.split("\n")[0]}</p>}
+        {phase.k === "error" && <p role="alert" className="mt-3 text-sm text-neg">{phase.message}</p>}
+        {switchError && <p className="mt-3 text-sm text-neg">{switchError.message.split("\n")[0]}</p>}
 
         {(phase.k === "verifying" || phase.k === "done") && (
-          <div className="mt-6 rounded-md border border-zinc-200 p-4 text-sm">
+          <div className="mt-6 rounded-md border border-line p-4 text-sm">
             <div className="font-medium">Independent verification</div>
-            <p className="mt-1 text-zinc-600">The wallet returned <TxLink hash={phase.hash} />. A transaction hash is not proof of payment; SettleDesk reads the receipt from Aevum.</p>
+            <p className="mt-1 text-muted">The wallet returned <TxLink hash={phase.hash} />. A transaction hash is not proof of payment; SettleDesk reads the receipt from Aevum.</p>
             <div className="mt-3 flex items-center gap-2">Status: <Badge status={phase.status} />
               {phase.k === "done" && phase.outcomes.map((o) => <Badge key={o} status={o} />)}
-              {phase.k === "verifying" && <span className="text-zinc-500">checking…</span>}
+              {phase.k === "verifying" && <span className="text-muted">checking…</span>}
             </div>
-            {phase.k === "verifying" && phase.note && <p className="mt-2 text-amber-800">{phase.note}</p>}
-            {phase.k === "verifying" && phase.polls > 80 && <p className="mt-2 text-amber-800">Still not final. Status is unknown, not failed. Re-check it from the Payments page.</p>}
+            {phase.k === "verifying" && phase.note && <p className="mt-2 text-warn">{phase.note}</p>}
+            {phase.k === "verifying" && phase.polls > 80 && <p className="mt-2 text-warn">Still not final. Status is unknown, not failed. Re-check it from the Payments page.</p>}
             {phase.k === "done" && phase.explanation && <p className="mt-2">{phase.explanation}</p>}
             {phase.k === "done" && <Link className={`${btn.secondary} mt-4`} href={`/invoices/${invoice.id}`}>View invoice</Link>}
           </div>
@@ -191,12 +191,12 @@ export function PayPanel(props: Props) {
           {rows.map((r) => (
             <li key={r.label} className="flex items-start gap-2.5">
               <span className={`mt-0.5 inline-flex size-5 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
-                r.ok === true ? "bg-emerald-100 text-emerald-700" : r.ok === false ? "bg-red-100 text-red-700" : "bg-zinc-100 text-zinc-400"}`}>
+                r.ok === true ? "bg-pos-tint text-pos" : r.ok === false ? "bg-neg-tint text-neg" : "bg-canvas text-faint"}`}>
                 {r.ok === true ? "✓" : r.ok === false ? "✕" : "·"}
               </span>
               <div className="min-w-0 flex-1">
-                <div className="text-zinc-800">{r.label}</div>
-                {r.detail && <div className="mt-0.5 text-xs text-zinc-500">{r.detail}</div>}
+                <div className="text-text">{r.label}</div>
+                {r.detail && <div className="mt-0.5 text-xs text-muted">{r.detail}</div>}
                 {r.action && <div className="mt-1.5 flex flex-wrap gap-2">{r.action}</div>}
               </div>
             </li>

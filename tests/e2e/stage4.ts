@@ -87,9 +87,10 @@ async function setupInvoice(page: Page, ref: string, amount: string): Promise<st
 }
 
 async function setActor(page: Page, label: string) {
-  await page.selectOption('select[name="actorId"]', { label });
-  await page.click('button:has-text("Switch")');
-  await page.waitForTimeout(500);
+  // Switcher auto-submits on change; option labels are "Name · Role".
+  const [name, role] = [label.replace(/ \(.*\)/, ""), /Approver/.test(label) ? "Approver" : "Operator"];
+  await page.selectOption('select[name="actorId"]', { label: `${name} · ${role}` });
+  await page.waitForTimeout(1200);
 }
 
 /** Pay from the open pay page; mine blocks so the server sees >= 3 confirmations. */
@@ -102,6 +103,9 @@ async function clickPayAndSettle(page: Page) {
     clearInterval(mining);
   }
 }
+
+// The mock wallet sends from PAYER through anvil impersonation (no private key anywhere).
+await rpc("anvil_impersonateAccount", [PAYER]);
 
 const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 1360, height: 900 } });

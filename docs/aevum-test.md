@@ -62,3 +62,10 @@ wallet rejection → attempt cancelled, nothing sent; forced on-chain revert (tr
 receipt reverted → failed attempt recorded, invoice still payable; Reconciliation and Payments pages list all of it.
 
 Fork transaction hashes are not Aevum testnet transactions and are never listed as evidence.
+
+Re-run 2026-12-10 after the Stage 5 redesign: **14/14 pass** (the script now impersonates the fork payer itself).
+On the same fork, the Stage 5 scanner read 2 tUSD8 transfers into supplier wallets, both already known (no duplicates created).
+
+## Live read-only scan (Stage 5)
+"Scan Aevum now" against https://rpc-test.qday.info: scanned blocks 5,337,227–5,337,439 (chunked `eth_getLogs`
+on the tUSD8 Transfer event, filtered to registered supplier wallets), 0 transfers. Read-only; no transaction sent.

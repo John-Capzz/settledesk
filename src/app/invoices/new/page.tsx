@@ -18,7 +18,7 @@ export default async function NewInvoicePage({ searchParams }: { searchParams: P
   }
   return (
     <>
-      <PageHeader title="New invoice" subtitle="Created as a draft. It must be submitted and approved by a different person before payment." />
+      <PageHeader eyebrow="Invoices" title="New invoice" subtitle="Created as a draft. It must be submitted and approved by a different person before payment." />
       <Card className="max-w-2xl">
         <ActionForm action={createInvoiceAction} submit="Create draft invoice">
           <Field label="Supplier">

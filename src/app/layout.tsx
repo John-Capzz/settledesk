@@ -1,12 +1,16 @@
 import type { Metadata } from "next";
+import Link from "next/link";
+import { Inter } from "next/font/google";
 import type { ReactNode } from "react";
 import "./globals.css";
 import { Providers } from "./providers";
-import { Sidebar } from "@/components/Sidebar";
+import { TopNav } from "@/components/TopNav";
+import { ActorSwitcher } from "@/components/ActorSwitcher";
 import { DEMO_ACTORS } from "@/lib/actor";
 import { currentActor } from "@/lib/actor-server";
 import { db } from "@/lib/database/db";
-import { setActor } from "./actions";
+
+const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
 
 export const metadata: Metadata = {
   title: "SettleDesk",
@@ -20,32 +24,35 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   const [counts] = await (await db()).query<{ open: number }>(
     `select count(*)::int as open from exceptions where status in ('open','investigating','awaiting_action')`);
   return (
-    <html lang="en">
-      <body className="min-h-screen antialiased">
+    <html lang="en" className={inter.variable}>
+      <head>
+        {/* Switzer display face (Indian Type Foundry, free license via Fontshare). Falls back to Inter. */}
+        <link rel="preconnect" href="https://api.fontshare.com" />
+        <link rel="stylesheet" href="https://api.fontshare.com/v2/css?f[]=switzer@400,500,600&display=swap" />
+      </head>
+      <body className="min-h-screen font-sans antialiased">
         <Providers>
-          <div className="flex min-h-screen">
-            <aside className="sticky top-0 flex h-screen w-56 shrink-0 flex-col border-r border-zinc-200 bg-zinc-50 px-3 py-4">
-              <div className="mb-5 px-3">
-                <div className="text-[15px] font-semibold tracking-tight">SettleDesk</div>
-                <div className="text-xs text-zinc-500">Apex Imports · Payables</div>
+          <header className="sticky top-0 z-30 px-4 pt-3">
+            <div className="mx-auto flex max-w-[1360px] items-center gap-4 rounded-2xl bg-ink px-3 py-2 shadow-[0_10px_30px_rgb(0_0_0/0.18)]">
+              <Link href="/" className="flex shrink-0 items-center gap-2.5 pl-1 pr-2">
+                <span className="grid size-7 place-items-center rounded-lg bg-white font-display text-[15px] font-semibold text-ink">S</span>
+                <span className="font-display text-[15px] font-semibold uppercase tracking-[0.08em] text-white">SettleDesk</span>
+              </Link>
+              <div className="flex min-w-0 flex-1 justify-center"><TopNav openExceptions={counts?.open ?? 0} /></div>
+              <div className="flex shrink-0 items-center gap-2">
+                <span className="hidden items-center gap-1.5 rounded-full bg-white/[0.06] px-3 py-1.5 text-[12.5px] font-medium text-white/80 ring-1 ring-inset ring-white/10 xl:flex"
+                  title="All settlement runs on QDay Aevum Testnet with tUSD8 test tokens. No real funds or fiat.">
+                  <span className="pulse-dot size-1.5 rounded-full bg-[#09be67]" /> Aevum Testnet
+                </span>
+                <ActorSwitcher actors={DEMO_ACTORS} current={actor} />
               </div>
-              <Sidebar openExceptions={counts?.open ?? 0} />
-              <div className="mt-auto space-y-3 px-3 text-xs text-zinc-500">
-                <form action={setActor} className="grid gap-1">
-                  <label htmlFor="actorId" className="font-medium text-zinc-600">Acting as</label>
-                  <select id="actorId" name="actorId" defaultValue={actor.id} className="rounded border border-zinc-300 bg-white px-1.5 py-1 text-xs text-zinc-800">
-                    {DEMO_ACTORS.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}
-                  </select>
-                  <button className="w-fit text-xs text-zinc-600 underline">Switch</button>
-                  <span className="leading-snug text-zinc-400">Demo identity switcher, not authentication.</span>
-                </form>
-                <div className="rounded border border-amber-200 bg-amber-50 px-2 py-1.5 text-amber-800">
-                  QDay Aevum <b>Testnet</b> · tUSD8 test tokens. No real funds or fiat settlement.
-                </div>
-              </div>
-            </aside>
-            <main className="min-w-0 flex-1 px-8 py-7">{children}</main>
-          </div>
+            </div>
+          </header>
+          <main className="mx-auto max-w-[1360px] px-4 pb-16 pt-8 sm:px-6">{children}</main>
+          <footer className="mx-auto max-w-[1360px] px-6 pb-8 text-xs text-faint">
+            SettleDesk · Testnet demonstration on QDay Aevum (chain 44005) with tUSD8 test tokens. No real funds move and no fiat settlement occurs.
+            Identity switcher is for demonstration, not authentication.
+          </footer>
         </Providers>
       </body>
     </html>
