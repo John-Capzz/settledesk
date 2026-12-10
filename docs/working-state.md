@@ -80,6 +80,7 @@ pages (see `5347f3f`).
 | unit after workspaces: + isolation (new account empty, cross-workspace ids not found, per-workspace numbering), team invites, demo invites off | LOCAL PGlite | **91 passed** |
 | test:pg: + `upgrade.test.ts` (0004 on a database holding pre-workspace records: demo keeps everything, real account empty) | LOCAL real Postgres | **5/5** |
 | e2e after workspaces, fresh DB: accounts (40: demo guide, clean sign-up shows no demo data, team invite, approver joins workspace, …), stage3, stage5, stage6 | LOCAL browser, prod build | **40/40, 9/9, 8/8, 5/5** |
+| Production after `fbbcae5` (migration 0004 applied live): smoke incl. demo guide | LIVE | **13/13**; both live payments (INV-2026-002 exact, INV-2026-003 partial) still listed in the demo workspace |
 | e2e stage4 (wallet payment on anvil fork) after workspaces | | **not re-run** (payment services covered by unit + test:pg scenarios) |
 
 ## Not done / known gaps

@@ -31,8 +31,8 @@ try {
   await check(page, "landing page renders with sign up and demo", has(page, "Try the demo, no sign-up"));
   await demoAs(page, BASE, "operator");
   await page.goto(`${BASE}/dashboard`);
-  await check(page, "overview renders with totals and demo journey", (async () =>
-    (await has(page, "Total payable")) && (await has(page, /Demo journey/)))());
+  await check(page, "overview renders with totals and the demo guide", (async () =>
+    (await has(page, "Total payable")) && (await has(page, /Demo guide/)))());
 
   for (const [path, text] of [["/suppliers", "Suppliers"], ["/invoices", "Invoices"], ["/payments", "Payments"],
     ["/reconciliation", "Reconciliation"], ["/audit", "Audit trail"]] as const) {
