@@ -1,0 +1,50 @@
+{
+  "name": "settledesk",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:live": "LIVE_AEVUM=1 vitest run tests/live",
+    "verify-tx": "tsx scripts/verify-tx.ts",
+    "db:seed": "tsx scripts/seed.ts",
+    "test:e2e": "tsx tests/e2e/stage3.ts"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "^0.6.3",
+    "@tanstack/react-query": "^5.90.2",
+    "next": "^16.4.6",
+    "postgres": "^4.3.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "server-only": "^0.0.1",
+    "viem": "^2.57.12",
+    "wagmi": "^2.19.5",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/node": "^22.20.7",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "playwright": "^1.65.2",
+    "tailwindcss": "^4.3.5",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.7"
+  },
+  "overrides": {
+    "ws": "^8.23.2",
+    "uuid": "^11.1.1",
+    "decode-uri-component": "^0.5.1",
+    "zod": "$zod"
+  }
+}
