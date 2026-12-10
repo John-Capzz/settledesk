@@ -186,3 +186,12 @@ describe("transaction guardrail", () => {
     expect(a.provider).toBe("rules");
   });
 });
+
+describe("LLM text normalisation", () => {
+  it("links references written with typographic hyphens", async () => {
+    const { client } = stubClient([{ stop_reason: "end_turn", content: [{ type: "text", text: "DEMO‑PART‑01 has 1.20 tUSD8 outstanding." } as any] }]);
+    const a = await askAssistant("partial?", ctx(), new ClaudeProvider("claude-opus-5-5", client));
+    expect(a.text).toContain("DEMO-PART-01 has 1.20 tUSD8");
+    expect(a.links.map((l) => l.label)).toContain("DEMO-PART-01");
+  });
+});

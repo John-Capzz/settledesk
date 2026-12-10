@@ -26,6 +26,11 @@ function defaultProvider(): AssistantProvider {
   return p === "groq" ? new GroqProvider() : p === "claude" ? new ClaudeProvider() : new RulesProvider();
 }
 
+/** LLMs often emit typographic hyphens and narrow spaces; normalise so references read and link like the records. */
+export function normaliseText(t: string): string {
+  return t.replace(/[\u2010-\u2015\u2212]/g, "-").replace(/[\u00a0\u202f\u2007\u2009]/g, " ");
+}
+
 /** Turns references mentioned in an answer into links, so every claim can be checked in one click. */
 async function linkReferences(ctx: ToolContext, a: AssistantAnswer): Promise<AssistantAnswer> {
   const have = new Set(a.links.map((l) => l.href));
@@ -44,7 +49,8 @@ export async function askAssistant(question: string, ctx: ToolContext, provider:
   // evidence is reported exactly as the verifier returned it (an LLM paraphrased it and invented next steps).
   if (provider.name === "rules" || ACTION.test(q) || TX.test(q)) return new RulesProvider().answer(q, ctx);
   try {
-    return await linkReferences(ctx, await provider.answer(q, ctx));
+    const a = await provider.answer(q, ctx);
+    return await linkReferences(ctx, { ...a, text: normaliseText(a.text) });
   } catch (e) {
     const why = e instanceof GroqError
       ? (e.status === 401 ? "the Groq API key is missing or was rejected" : e.status === 429 ? "Groq's rate limit was reached" : `Groq returned an error (${e.status})`)

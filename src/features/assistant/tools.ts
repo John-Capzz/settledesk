@@ -149,7 +149,7 @@ export const TOOLS: AssistantTool<any>[] = [
     async run({ q }, { status }: { status: string }) {
       let rows = await listInvoices(q, ["open", "all"].includes(status) ? {} : { status });
       if (status === "open") rows = rows.filter((r) => OPEN_INVOICE_STATUSES.includes(r.status));
-      return { count: rows.length, invoices: rows.slice(0, 50).map(invoiceSummary), truncated: rows.length > 50 };
+      return { count: rows.length, invoices: rows.slice(0, 50).map((i) => { const { link: _link, ...r } = invoiceSummary(i); return r; }), truncated: rows.length > 50 };
     },
   },
   {
@@ -159,7 +159,8 @@ export const TOOLS: AssistantTool<any>[] = [
     parse: (i) => z.object({ status: z.enum(["open", "all", "resolved", "closed"]) }).strict().parse(i),
     async run({ q }, { status }: { status: string }) {
       const rows = await listExceptions(q, status === "open" ? { open: true } : status === "all" ? {} : { status });
-      return { count: rows.length, exceptions: rows.slice(0, 40).map(exceptionSummary) };
+      // Compact rows: full detail is one get_exception call away (keeps free-tier LLM token budgets in reach).
+      return { count: rows.length, exceptions: rows.slice(0, 40).map((e) => ({ reference: e.reference, type: e.type, severity: e.severity, status: e.status, title: e.title, invoice: e.invoice_reference, needs_approver_to_resolve: BLOCKING_EXCEPTIONS.includes(e.type), demo: e.is_demo })) };
     },
   },
   {
