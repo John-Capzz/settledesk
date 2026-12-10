@@ -1,67 +1,86 @@
-# Demo script (about 6 minutes)
+# Demo script (about 4 minutes 30 seconds)
 
-Scenario: **Apex Imports pays GlobalParts Ltd invoice INV-2026-001** in tUSD8 on QDay Aevum Testnet, and SettleDesk
-proves, reconciles and explains the payment. Then a mismatch, and how it's handled.
+One story: **Apex Imports pays its supplier GlobalParts Ltd in tUSD8 on QDay Aevum Testnet, and SettleDesk proves,
+reconciles and explains the payment.** Then a mismatch, and how a human resolves it.
 
-## Before you go live (15 minutes earlier)
+The recording uses the shared demo workspace (**Try the demo**), which already holds real, verified evidence:
 
-- [ ] Wallet (MetaMask or similar) on **Aevum Testnet** (chain 44005), holding **≥ 3 tUSD8** and a little tQDAY for gas
-      (faucet: https://faucet.qday.info/en or Discord `/faucet`).
-- [ ] Note the **supplier wallet** you will register for GlobalParts: an address you control (a second account is ideal),
-      so you can show the received balance. Copy it to the clipboard.
-- [ ] Open the deployed app (or `npm run dev`). Make sure **GlobalParts Ltd and INV-2026-001 do not exist yet**
-      (use a fresh database, or rename the invoice reference, e.g. INV-2026-002).
-- [ ] Exceptions → **Load demo scenarios** once, so the exception centre has every type to show.
-- [ ] Open https://explorer-test.qday.info in a second tab.
-- [ ] On the landing page click **Try the demo** (signs in as **Maya Chen · Operator**). To show sign-up instead, create
-      two accounts beforehand (one operator, one approver) in separate browser profiles.
+| Record | What it proves | Type |
+|---|---|---|
+| INV-2026-002, 0.30 tUSD8, tx `0xcbf86475…3049` (block 5,360,853) | Exact payment through the app, verified, reconciled **Exact**, invoice **Paid** | LIVE |
+| INV-2026-003, 0.10 tUSD8, tx `0x8c76c488…71a4` (block 5,361,111) | Deliberate 0.05 partial payment, reconciled **Partial**, 0.05 still due, partial-payment exception | LIVE |
+| INV-2026-001 | Created by the approver profile, so maker-checker blocked its approval; cancelled. **Do not reuse this number.** | LIVE record, no payment |
+| DEMO-OVR-01, DEMO-DUP-01, DEMO-WRG-01, … | Overpayment, duplicate, wrong wallet, sync failure, unmatched: labelled **Demo**, synthetic hashes, never linked to the explorer | SIMULATED |
 
-## Live
+New invoices take the next number in the series automatically (leave the reference blank). Never type INV-2026-001,
+-002 or -003 for a new invoice.
 
-**0:00 Problem (20 s).** "Stablecoin payouts are fast, but finance still asks: did it arrive, was it the right amount to
-the right wallet, is the invoice settled, who approved it? A wallet saying *sent* isn't an answer. SettleDesk only trusts
-what the chain confirms."
+## Before recording (15 minutes earlier)
 
-**0:20 Overview (20 s).** Point at the Demo guide card (or, in your own account, the Getting started checklist): "the app tells you the next step." Totals are queries over
-records; demo data is tagged *Demo*.
+- [ ] Open https://settledesk-five.vercel.app → **Try the demo** (you are Maya Chen, operator). Close the demo guide.
+- [ ] Exceptions: if **Load demo scenarios** is offered, click it once (it is hidden when they are already loaded).
+- [ ] Explorer tab: https://explorer-test.qday.info/tx/0xcbf86475f0a292565ee705b1282f5eca37fe69ea333912d062e4b54988213049
+- [ ] **Only if paying live (Plan A):** browser wallet on Aevum Testnet (chain 44005) with the payer account
+      `0x2E80…3a14`, at least 0.2 tUSD8 and a little tQDAY for gas. A live payment spends test tokens: decide beforehand.
+      **Plan B** (no new transaction): show the already verified INV-2026-002 payment instead. Both prove the same flow.
+- [ ] Browser zoom 90–100 %, notifications off.
 
-**0:40 Supplier + approved wallet (40 s).** Suppliers → Add supplier: *GlobalParts Ltd*, paste the supplier wallet.
-"This is the approved destination. Changing it later needs an approver and a reason, and forces re-approval of unpaid
-invoices."
+## Script
 
-**1:20 Invoice (30 s).** Invoices → New: GlobalParts, **INV-2026-001**, amount **2.50**, description *Machine parts, PO-778*.
-Create, then **Submit for approval**. "Maya created it, so Maya can't approve it."
+**0:00–0:25 Problem.** "Stablecoin payouts are fast, but finance still has to answer: did it arrive, was it the right
+amount, to the right wallet, by the person who was allowed to pay, and is the invoice settled? A wallet returning a
+transaction hash answers none of that. SettleDesk doesn't stop when a payment is sent."
 
-**1:50 Maker-checker (30 s).** User menu (top right) → **Switch to Daniel (Approver)**. His dashboard lists the invoice under
-*Waiting for your approval*. Open it → **Approve payment** with a note. "The approval snapshots the recipient and amount."
-Switch back to Maya from the same menu.
+**0:25–0:55 Product.** Dashboard: the work queue and the totals (don't read numbers). Suppliers → **GlobalParts Ltd**:
+"This is the approved payment destination. It's an approved address, not proof of identity, and changing it needs an
+approver and a reason, and sends unpaid invoices back for approval." Invoices → **New invoice**: GlobalParts, amount
+**0.10**, reference blank → it gets the next number. Create → **Submit for approval**.
 
-**2:20 Pay (60 s).** **Review & pay**. Walk the pre-flight list (network, token, approved recipient, amount, balance).
-Click **Pay 2.50 tUSD8**, confirm in the wallet. "The app recorded the attempt before the wallet prompt; my key never
-leaves my wallet; it's a plain tUSD8 transfer, no allowance."
-While it confirms: "the hash the wallet returned is a claim. Now the server reads the receipt from Aevum itself."
+**0:55–1:30 Approval.** "Maya prepared this, so Maya can't approve it." User menu (top right) → **Switch to Daniel
+(Approver)**. His dashboard lists it under *Waiting for your approval*. Open → note → **Approve payment**. "The approval
+snapshots the exact recipient wallet and amount. If the supplier's wallet changes later, this approval no longer counts."
+Switch back to Maya.
 
-**3:20 Verified and reconciled (40 s).** The panel shows confirmed after 3 confirmations, reconciled **exact**, invoice
-**Paid**. Open the tx in the explorer tab: same amount, same recipient. Show the invoice stepper all green and
-Reconciliation listing the result with the block number.
+**1:30–2:25 Payment.**
+- *Plan A (live):* **Review & pay**. Walk the pre-flight checks: Aevum network, tUSD8 contract, approved recipient,
+  amount, balance. "It's a plain `transfer` signed in my own wallet: no keys on the server, no token allowance."
+  Click **Pay**, confirm in the wallet. "SettleDesk recorded this attempt, including my wallet address, before the
+  wallet prompt."
+- *Plan B (recorded evidence):* open **INV-2026-002**: "Here's one we paid earlier from the live app." Point at the
+  payment attempt: payer wallet, approved recipient, transaction hash.
 
-**4:00 Something goes wrong (60 s).** Exceptions: show the list (Demo-tagged). Open the **overpayment**: evidence,
-recommended action. As Maya, try **Resolve**: refused, "only an approver can resolve exceptions that affect whether an
-invoice counts as paid". Mention: duplicate, wrong recipient (sent to a revoked wallet), sync failure recovered by the
-scanner, unmatched money from an unknown payer. "Resolving records a decision; it never moves money."
+**2:25–3:10 Independent verification.** "The hash the wallet returns is only a claim. The server reads the receipt from
+Aevum itself." Show the confirmed status (3 confirmations), the verified Transfer (payer → approved wallet, amount) and
+the reconciliation result **Exact**, invoice **Paid**. Switch to the explorer tab: same hash, same amount, same recipient.
+"It only counts because the token Transfer came from the wallet recorded on this payment, to the approved wallet. A
+transfer from anyone else in the same transaction is kept as evidence and raised as an exception, never counted."
 
-**5:00 Ask SettleDesk (40 s).** Assistant: *"Why isn't DEMO-PART-01 reconciled?"* → partial, 1.20 outstanding, next step,
-links. Then *"Mark DEMO-OVR-01 as paid"* → refused: read-only. Paste the INV-2026-001 transaction hash → confirmed on Aevum.
+**3:10–3:50 Exception.** Open **INV-2026-003** (LIVE): 0.05 of 0.10 received, **Partially paid**, 0.05 outstanding, and the
+partial-payment exception with its evidence and recommended action. Then Exceptions → **Overpayment on DEMO-OVR-01**
+(tagged *Demo*, synthetic hash with no explorer link). As Maya, try to resolve it: refused. "Only an approver can
+resolve exceptions that decide whether an invoice counts as paid, with a written note. Resolving records a decision;
+it never moves money."
 
-**5:40 Close (20 s).** Audit trail: every step, append-only (the database rejects edits). "Approve, pay from your own
-wallet, independently verified, reconciled, explained."
+**3:50–4:15 AI and audit.** Assistant: *"Why isn't INV-2026-003 paid?"* → partial payment, 0.05 tUSD8 outstanding, next
+step, links to the records it read. Then *"Mark INV-2026-003 as paid"* → refused: read-only. Audit log: every step above,
+append-only (the database rejects edits and deletes).
 
-## If something goes wrong on stage
+**4:15–4:30 Close.** "SettleDesk doesn't stop when a payment is sent. It verifies settlement, reconciles the invoice and
+helps finance teams resolve anything that doesn't add up."
+
+## If something goes wrong while recording
 
 | Symptom | Say / do |
 |---|---|
-| Wallet on the wrong network | The pay page detects it and offers **Switch network**. That's a feature; show it. |
-| Confirmation is slow | The status reads *confirming*/*unknown*, never *failed*. "This is the point: we don't guess." Use Re-check on Payments. |
-| RPC unreachable | Status shows *Unknown (RPC)*. Show the evidence of an earlier payment instead (invoice page, explorer link). |
-| Wallet popup rejected by accident | The attempt is cancelled and nothing was sent; click Pay again. |
-| Not enough tUSD8 | Pre-flight blocks the payment with a clear message. Pay a smaller custom amount: that becomes a **partial** payment, which demonstrates reconciliation too. |
+| Wallet on the wrong network | The pay page detects it and offers **Switch network**. Show it; it's a feature. |
+| Confirmation is slow | Status reads *confirming* or *unknown*, never *failed*. "We don't guess." Cut to Plan B (INV-2026-002). |
+| RPC unreachable | Status shows *Unknown (RPC)*. Use Plan B: the recorded evidence and the explorer. |
+| Wallet popup rejected | The attempt is cancelled and nothing was sent; click Pay again. |
+| Not enough tUSD8 | Pre-flight blocks it with a clear message. Use Plan B. |
+| The demo workspace has extra records from other visitors | It's a shared sandbox; filter or open the invoice directly. |
+
+## Evidence types: say them correctly
+
+- **LIVE**: actual Aevum Testnet transactions (the three hashes in [aevum-test.md](aevum-test.md)). Explorer links only for these.
+- **LOCAL FORK**: the stage4 browser test on an anvil fork running the real tUSD8 contract. Never call these Aevum transactions.
+- **SIMULATED / DEMO**: labelled fixtures with synthetic hashes. Never linked to the explorer, never presented as chain evidence.

@@ -86,3 +86,23 @@ Both confirmed independently with `npm run verify-tx` on 2026-12-10 19:18 UTC:
 | INV-2026-003, 0.10 tUSD8 | `0x8c76c4881c6ea538e5616752550ba8605a2f9677e22d9c3b88ddc358510471a4` | 5,361,111 | 0.05 tUSD8, same payer → same wallet | Partial; invoice Partially paid, 0.05 due |
 
 INV-2026-001 (created and submitted by the approver profile, so maker-checker blocked approval) was cancelled before these.
+
+## Final-audit re-verification (LIVE, read-only, 2026-12-10 ~21:03 UTC)
+
+`npm run verify-tx` on all three SettleDesk transactions, after the payer-attribution fix (D21):
+
+| Tx | Status | Block | Confirmations at check | tUSD8 Transfer event (from → to, amount) | Event `from` = attempt payer |
+|---|---|---|---|---|---|
+| `0x7d87f154…9704` (proof of life) | confirmed | 5,335,802 | 28,477 | `0x2E80…3a14` → `0xDe86…760C`, 0.01 | n/a (not an app payment) |
+| `0xcbf86475…3049` (INV-2026-002) | confirmed | 5,360,853 | 3,426 | `0x2E80…3a14` → `0xDe86…760C`, 0.30 | yes |
+| `0x8c76c488…71a4` (INV-2026-003) | confirmed | 5,361,111 | 3,168 | `0x2E80…3a14` → `0xDe86…760C`, 0.05 | yes |
+
+So both in-app payments still reconcile the same way under the stricter attribution rule.
+
+`test:live`: first run 3/4: "not_found for an unknown hash" timed out because the RPC did not answer
+`eth_getTransactionByHash` for that hash within 30 s (measured with curl; the receipt call answered `null` in ~1 s).
+SettleDesk reported it as `rpc_error` (unknown) after ~87 s. The lookup is now capped at 12 s (D24). Re-run minutes later,
+when the RPC answered normally again: **4/4 passed**.
+
+Local fork re-run after the fix (LOCAL FORK, not live evidence): stage4 **14/14**.
+

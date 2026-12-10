@@ -10,6 +10,20 @@ twice, to the wrong wallet, or not at all).
 > Testnet demonstration on QDay Aevum (chain 44005) with tUSD8 test tokens. No real money moves and there is no fiat
 > settlement or remittance.
 
+## At a glance
+
+- **Problem:** a wallet returning a transaction hash does not tell finance whether the *invoice* is settled.
+- **Product:** suppliers with approved wallets → invoices → maker-checker approval → pay tUSD8 from your own wallet →
+  independent verification on Aevum → deterministic reconciliation → evidence-backed exceptions → read-only AI explanations.
+- **Differentiator:** a payment counts only when SettleDesk itself reads a successful receipt with 3 confirmations and finds
+  a tUSD8 `Transfer` event **from the payer recorded on the payment, to the approved wallet**. Everything else is kept as
+  evidence and becomes an exception for a human.
+- **Aevum integration:** chain 44005 over HTTPS RPC, tUSD8 `0x456569838f1d43009A91ebA4263147Afd7233483` (6 decimals),
+  `eth_getLogs` in 1,000-block windows, explorer links for live transactions only.
+- **Live evidence:** an exact (INV-2026-002) and a partial (INV-2026-003) payment made through the deployed app, verified
+  on Aevum (table below).
+- **Run it:** https://settledesk-five.vercel.app → *Try the demo*, or `npm install && npm run dev`.
+
 ## The problem
 
 Stablecoin payouts are fast, but the back office still asks the same questions: *Did it actually arrive? Was it the
@@ -22,10 +36,10 @@ SettleDesk treats every transaction hash as a claim and only trusts what the cha
 |---|---|
 | **Payables workflow** | Suppliers with an approved Aevum wallet, invoices, maker-checker approval (the approver must be a different person), and re-approval if a supplier's wallet changes. |
 | **Pay from your own wallet** | Review & pay runs eight pre-flight checks (network, token, approved recipient, amount, balance…) and asks the connected browser wallet to sign a plain `tUSD8.transfer`. SettleDesk never holds keys and never requests token allowances. |
-| **Independent verification** | The server reads the receipt from Aevum over HTTPS: confirmed only after 3 confirmations and only from tUSD8 `Transfer` logs, not from `tx.from` or the wallet's word. Pending, not found or RPC errors are reported as *unknown*, never *failed*. |
+| **Independent verification** | The server reads the receipt from Aevum over HTTPS: confirmed only after 3 confirmations and only from tUSD8 `Transfer` logs, not from `tx.from` or the wallet's word. A transfer counts only if the event's sender is the payer wallet recorded on the payment and its recipient is the approved wallet; any other transfer in the transaction is kept as evidence and opens an exception. Pending, not found or RPC errors are reported as *unknown*, never *failed*. |
 | **Deterministic reconciliation** | Exact, partial, overpayment, duplicate, wrong recipient (including a supplier's revoked former wallet), wrong token, reverted. Idempotent: re-processing the same transfer changes nothing. There is no "mark as paid" button anywhere. |
 | **Exception centre** | Every mismatch opens an exception with the chain evidence and a recommended action. Humans investigate, add notes and resolve with a written decision; overpayment, duplicate, wrong-recipient and unmatched exceptions can only be resolved by an approver. |
-| **Chain scanner** | "Scan Aevum now" reads tUSD8 transfers into supplier wallets in 1,000-block windows. It recovers payments whose hash never reached the app (application sync failure) and flags money from unknown payers (unmatched). |
+| **Chain scanner** | "Scan Aevum now" reads tUSD8 transfers into supplier wallets in 1,000-block windows. It recovers a payment whose hash never reached the app (application sync failure) only when exactly one unsent attempt matches the payer, recipient, amount and time window, and flags everything else as unmatched for a human. |
 | **Read-only assistant** | Ask "Why isn't INV-2026-001 reconciled?" and get the cause and the next human step, with links to the records it read. A deterministic rules engine answers with no AI key; with `GROQ_API_KEY` (or `ANTHROPIC_API_KEY`) set, an LLM answers over the same read-only tools, falling back to the rules engine on any failure. It cannot pay, approve, change wallets or resolve anything. |
 | **Audit trail** | Every action is logged; a database trigger rejects any update or delete of the log. |
 
@@ -109,8 +123,8 @@ payments are direct ERC-20 transfers, which keeps the trust surface to the token
 
 | Command | What it covers | Type |
 |---|---|---|
-| `npm test` | 91 unit and service tests: money, verification, reconciliation engine, payment lifecycle, scanner, exception workflow, demo scenarios, assistant, accounts and workspace isolation | Simulated chain, in-memory Postgres |
-| `npm run test:live` | Chain id, token metadata, independent verification of a real transfer | Live Aevum, read-only |
+| `npm test` | 107 unit and service tests: money, verification, reconciliation engine, payer attribution, payment lifecycle, scanner, exception workflow, demo scenarios, assistant, accounts and workspace isolation | Simulated chain, in-memory Postgres |
+| `npm run test:live` | Chain id, token metadata, independent verification of a real transfer (on Windows cmd: `set LIVE_AEVUM=1 && npx vitest run tests/live`) | Live Aevum, read-only |
 | `npm run test:pg` | Concurrent cold-start migrations, full scenarios, append-only audit, and the workspace upgrade of a database with existing records, on real Postgres (needs `TEST_PG_URL`) | Real Postgres |
 | `npm run test:e2e` | Browser journeys: accounts, private workspaces, demo guide, payables workflow, exception centre, assistant (needs a running server, `BASE=…`) | Local browser |
 | `tests/e2e/stage4.ts` | Review & pay UI end to end on an anvil fork of Aevum (setup in [docs/aevum-test.md](docs/aevum-test.md)) | Local fork |
@@ -123,6 +137,8 @@ payments are direct ERC-20 transfers, which keeps the trust surface to the token
   limiting yet. Each sign-up gets a private workspace; the founder picks their own role, teammates get the role in their
   invite, and maker-checker is enforced per person. Demo profiles (Maya, Daniel) and the demo workspace are shared by
   everyone who clicks *Try the demo*.
+- Identity is self-asserted: anyone can create a workspace, and nothing stops one person from using two email addresses.
+  Maker-checker is enforced per account, and once a workspace has an approver only approvers can invite approvers.
 - If two workspaces register the same supplier wallet, an unknown inbound transfer found by a scan is recorded only in the
   first workspace that sees it.
 - A registered wallet is an approved destination, not proof of the supplier's legal identity.

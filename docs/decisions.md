@@ -150,3 +150,33 @@ A new sign-up saw the shared demo data (Apex Imports, GlobalParts, the demo scen
   workspaces get a *Getting started* checklist computed from their own records.
 - Known limit: verified transfers are unique per chain transaction log. If two workspaces registered the same supplier
   wallet, a scan records an unknown inbound transfer only for the first workspace that sees it.
+
+### D21. Payer attribution (final audit, P0)
+Before this fix, verification passed every tUSD8 Transfer in the attached transaction that came *from the payer or went
+into any of the supplier's wallets* to the reconciliation engine, and the engine checked token, chain, recipient and
+amount but not the sender. A transaction containing another wallet's transfer to the supplier could therefore settle an
+invoice for a payment attempt recorded from a different wallet (reproduced by `tests/unit/payer-attribution.test.ts`
+case B: the invoice was marked Paid).
+Now the engine requires the **ERC-20 Transfer event's `from`** to equal the payer recorded on the attempt, and its `to`
+to equal the approved recipient snapshot. The transaction's top-level sender is never used (it can legitimately differ,
+e.g. a relayer, and it must not make someone else's event count). Each Transfer log is evaluated on its own. A transfer
+from a different payer is kept as verified evidence, applies nothing, and opens a high-severity `unmatched_transfer`
+exception (approver-only resolution); the payer's own transfer to another wallet stays a `wrong_recipient` exception.
+No migration was needed: the engine takes `expectedPayer`, and the attempt already stored `payer_address`.
+
+### D22. Scanner recovery is time-bounded
+Application-sync recovery matched an unsent attempt on workspace, payer, recipient and amount, so a cancelled attempt
+from days earlier could absorb an unrelated later payment with the same three values. Recovery now also requires the
+transfer's block timestamp to fall between 5 minutes before and 24 hours after the attempt was created. More than one
+candidate still means "unmatched, ask a human": the scanner never guesses.
+
+### D23. Approver invites
+In a workspace that already has an approver, only an approver can invite another approver. Otherwise an operator could
+invite a second identity of their own and approve their own invoices, defeating maker-checker. A new workspace's
+operator can still invite its first approver. Identity is still self-asserted (no email verification): see Limitations.
+
+### D24. Stalled RPC lookups
+On 2026-12-10 the Aevum RPC was observed not answering `eth_getTransactionByHash` for an unknown hash (no reply within
+30 s; `eth_getTransactionReceipt` answered `null` in ~1 s), and viem's retries stretched one check to ~87 s. The
+"is it pending?" lookup is now capped at 12 s; a timeout is reported as `rpc_error` (status unknown), never failed.
+
