@@ -22,6 +22,7 @@ export interface Supplier {
   country: string;
   status: "active" | "suspended" | "archived";
   is_demo: boolean;
+  workspace_id: string;
   created_at: string;
   updated_at: string;
 }
@@ -53,7 +54,8 @@ function parse<T extends z.ZodTypeAny>(schema: T, input: unknown): z.output<T> {
   return r.data;
 }
 
-export async function listSuppliers(q: Queryable): Promise<SupplierListRow[]> {
+/** ws: the workspace to read (null = every workspace, for system jobs and tests only). */
+export async function listSuppliers(q: Queryable, ws: string | null): Promise<SupplierListRow[]> {
   return q.query<SupplierListRow>(`
     select s.*, w.address as wallet_address,
       (select count(*)::int from invoices i where i.supplier_id = s.id and i.status not in ('paid','cancelled')) as open_invoices,
@@ -62,12 +64,13 @@ export async function listSuppliers(q: Queryable): Promise<SupplierListRow[]> {
       (select coalesce(sum(i.settled_amount), 0)::text from invoices i where i.supplier_id = s.id) as settled
     from suppliers s
     left join supplier_wallets w on w.supplier_id = s.id and w.status = 'active'
-    order by s.created_at desc`);
+    where ($1::uuid is null or s.workspace_id = $1)
+    order by s.created_at desc`, [ws]);
 }
 
-export async function getSupplier(q: Queryable, id: string): Promise<Supplier | undefined> {
+export async function getSupplier(q: Queryable, id: string, ws: string | null = null): Promise<Supplier | undefined> {
   if (!z.string().uuid().safeParse(id).success) return undefined;
-  return (await q.query<Supplier>(`select * from suppliers where id = $1`, [id]))[0];
+  return (await q.query<Supplier>(`select * from suppliers where id = $1 and ($2::uuid is null or workspace_id = $2)`, [id, ws]))[0];
 }
 
 export async function listWallets(q: Queryable, supplierId: string): Promise<SupplierWallet[]> {
@@ -86,22 +89,24 @@ export async function activeWallet(q: Queryable, supplierId: string): Promise<Su
   ))[0];
 }
 
-async function nextSupplierRef(q: Queryable): Promise<string> {
-  const [r] = await q.query<{ n: number }>(`select count(*)::int + 1 as n from suppliers`);
+async function nextSupplierRef(q: Queryable, ws: string): Promise<string> {
+  const [r] = await q.query<{ n: number }>(`select count(*)::int + 1 as n from suppliers where workspace_id = $1`, [ws]);
   return `SUP-${String(r?.n ?? 1).padStart(4, "0")}`;
 }
 
-export async function createSupplier(db: Db, actor: Actor, raw: unknown, opts: { isDemo?: boolean } = {}): Promise<Supplier> {
+export async function createSupplier(db: Db, actor: Actor, raw: unknown, opts: { isDemo?: boolean; workspaceId?: string } = {}): Promise<Supplier> {
   const input = parse(supplierInput, raw);
   const wallet = input.walletAddress ? parse(addressSchema, input.walletAddress) : undefined;
+  const ws = opts.workspaceId ?? actor.workspaceId;
+  if (!ws) throw new DomainError("No workspace for this supplier.");
   return db.tx(async (q) => {
-    const reference = input.reference ?? (await nextSupplierRef(q));
-    const dup = await q.query(`select 1 from suppliers where reference = $1`, [reference]);
+    const reference = input.reference ?? (await nextSupplierRef(q, ws));
+    const dup = await q.query(`select 1 from suppliers where reference = $1 and workspace_id = $2`, [reference, ws]);
     if (dup.length) throw new DomainError(`Supplier reference ${reference} is already in use.`);
     const [s] = await q.query<Supplier>(
-      `insert into suppliers (reference, name, contact_name, contact_email, country, is_demo, created_by)
-       values ($1,$2,$3,$4,$5,$6,$7) returning *`,
-      [reference, input.name, input.contactName ?? null, input.contactEmail ?? null, input.country, opts.isDemo ?? false, actor.id || null],
+      `insert into suppliers (reference, name, contact_name, contact_email, country, is_demo, created_by, workspace_id)
+       values ($1,$2,$3,$4,$5,$6,$7,$8) returning *`,
+      [reference, input.name, input.contactName ?? null, input.contactEmail ?? null, input.country, opts.isDemo ?? false, actor.id || null, ws],
     );
     await recordAudit(q, actor, {
       action: "supplier.created", entityType: "supplier", entityId: s!.id,
@@ -116,7 +121,7 @@ export async function createSupplier(db: Db, actor: Actor, raw: unknown, opts: {
 export async function updateSupplier(db: Db, actor: Actor, id: string, raw: unknown): Promise<Supplier> {
   const input = parse(supplierInput.omit({ walletAddress: true, walletNote: true }), raw);
   return db.tx(async (q) => {
-    const before = await getSupplier(q, id);
+    const before = await getSupplier(q, id, actor.workspaceId ?? null);
     if (!before) throw new DomainError("Supplier not found.", "not_found");
     const [after] = await q.query<Supplier>(
       `update suppliers set name=$2, contact_name=$3, contact_email=$4, country=$5, updated_at=now() where id=$1 returning *`,
@@ -152,7 +157,7 @@ async function insertWallet(q: Queryable, actor: Actor, s: Supplier, address: st
 export async function registerWallet(db: Db, actor: Actor, supplierId: string, rawAddress: unknown, note?: string) {
   const address = parse(addressSchema, rawAddress);
   return db.tx(async (q) => {
-    const s = await getSupplier(q, supplierId);
+    const s = await getSupplier(q, supplierId, actor.workspaceId ?? null);
     if (!s) throw new DomainError("Supplier not found.", "not_found");
     if (await activeWallet(q, supplierId)) {
       throw new DomainError("This supplier already has an approved wallet. Use 'Change wallet', which requires an approver.");
@@ -170,7 +175,7 @@ export async function changeWallet(db: Db, actor: Actor, supplierId: string, raw
   if (!reason || reason.trim().length < 5) throw new DomainError("Give a reason for the wallet change (at least 5 characters).");
   const address = parse(addressSchema, rawAddress);
   return db.tx(async (q) => {
-    const s = await getSupplier(q, supplierId);
+    const s = await getSupplier(q, supplierId, actor.workspaceId ?? null);
     if (!s) throw new DomainError("Supplier not found.", "not_found");
     const old = await activeWallet(q, supplierId);
     if (old && old.address.toLowerCase() === address.toLowerCase()) throw new DomainError("That is already the approved wallet.");

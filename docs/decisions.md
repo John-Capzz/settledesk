@@ -127,3 +127,26 @@ a failed start closes its pool.
 New invoices are prefilled with the next `INV-<year>-NNN` (one past the highest existing number for the year; free-form
 and DEMO references don't count) and a blank reference is assigned inside the creating transaction. The unique
 constraint still rejects duplicates; the user can override the number to match the supplier's own.
+
+### D20. Private workspaces
+A new sign-up saw the shared demo data (Apex Imports, GlobalParts, the demo scenarios) on its dashboard. The builder chose
+**a private workspace per sign-up**:
+- Signing up without an invite creates a new, empty workspace (optionally named after the company). Teammates join it
+  through a one-time **teammate invite** (Team page, More menu) with the role chosen by the inviter; suppliers join the
+  workspace of the payer that invited them (read-only portal, unchanged).
+- *Try the demo* (Maya, Daniel) works in the shared **demo workspace**. Migration `0004_workspaces` keeps every record that
+  existed before workspaces in it, including the verified live GlobalParts payments; real accounts that already existed
+  get their own empty workspace (their id doubles as the workspace id).
+- `workspace_id` is stored on profiles, suppliers, invoices, payment attempts, reconciliation results and exceptions; a
+  trigger fills it on insert from the parent record. Supplier and invoice references are unique per workspace, so every
+  workspace starts at SUP-0001 and INV-<year>-001. Audit rows stay append-only: their workspace is derived from the
+  entity they describe (`entity_workspace()`), never written back.
+- Every read takes the workspace explicitly (`ws`, `null` only for system jobs and tests) and every mutation loads its
+  record inside the actor's workspace, so ids from another workspace behave as "not found". The assistant's tools, the
+  verify API and the chain scanner (own cursor per workspace) are scoped the same way. Demo scenarios load only in the
+  demo workspace; invites are disabled there.
+- The demo gets its own **demo guide**: a guided tour that opens on a browser's first demo visit and a dashboard card with
+  six hands-on steps (create, submit, switch to Daniel and approve, pay, see verified payments, explore exceptions). Real
+  workspaces get a *Getting started* checklist computed from their own records.
+- Known limit: verified transfers are unique per chain transaction log. If two workspaces registered the same supplier
+  wallet, a scan records an unknown inbound transfer only for the first workspace that sees it.

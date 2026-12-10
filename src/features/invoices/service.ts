@@ -33,6 +33,7 @@ export interface Invoice {
   document_name: string | null;
   status: InvoiceStatus;
   is_demo: boolean;
+  workspace_id: string;
   created_by: string | null;
   created_at: string;
   updated_at: string;
@@ -57,21 +58,23 @@ export function outstanding(inv: Pick<Invoice, "amount" | "settled_amount">): bi
   return o > 0n ? o : 0n;
 }
 
-export async function listInvoices(q: Queryable, f: { supplierId?: string; status?: string } = {}): Promise<Invoice[]> {
+export async function listInvoices(q: Queryable, ws: string | null, f: { supplierId?: string; status?: string } = {}): Promise<Invoice[]> {
   const where: string[] = [];
   const p: unknown[] = [];
+  if (ws) { p.push(ws); where.push(`i.workspace_id = $${p.length}`); }
   if (f.supplierId) { p.push(f.supplierId); where.push(`i.supplier_id = $${p.length}`); }
   if (f.status) { p.push(f.status); where.push(`i.status = $${p.length}`); }
   return q.query<Invoice>(`${SELECT} ${where.length ? "where " + where.join(" and ") : ""} order by i.created_at desc`, p);
 }
 
-export async function getInvoice(q: Queryable, id: string): Promise<Invoice | undefined> {
+export async function getInvoice(q: Queryable, id: string, ws: string | null = null): Promise<Invoice | undefined> {
   if (!z.string().uuid().safeParse(id).success) return undefined;
-  return (await q.query<Invoice>(`${SELECT} where i.id = $1`, [id]))[0];
+  return (await q.query<Invoice>(`${SELECT} where i.id = $1 and ($2::uuid is null or i.workspace_id = $2)`, [id, ws]))[0];
 }
 
-export async function findInvoiceByReference(q: Queryable, ref: string): Promise<Invoice | undefined> {
-  return (await q.query<Invoice>(`${SELECT} where lower(i.reference) = lower($1)`, [ref.trim()]))[0];
+export async function findInvoiceByReference(q: Queryable, ref: string, ws: string | null): Promise<Invoice | undefined> {
+  return (await q.query<Invoice>(`${SELECT} where lower(i.reference) = lower($1) and ($2::uuid is null or i.workspace_id = $2)
+    order by i.created_at desc limit 1`, [ref.trim(), ws]))[0];
 }
 
 export async function listApprovals(q: Queryable, invoiceId: string): Promise<InvoiceApproval[]> {
@@ -94,11 +97,11 @@ export async function currentApproval(q: Queryable, invoiceId: string) {
  * Next number in the invoice series for a year: INV-<year>-<NNN>, one past the highest existing
  * INV-<year>-n reference (any width). Demo references (DEMO-…) and free-form ones don't count.
  */
-export async function nextInvoiceReference(q: Queryable, year = new Date().getUTCFullYear()): Promise<string> {
+export async function nextInvoiceReference(q: Queryable, ws: string | null, year = new Date().getUTCFullYear()): Promise<string> {
   const prefix = `INV-${year}-`;
   const [r] = await q.query<{ n: number | null }>(
-    `select max(substring(reference from $2)::int) as n from invoices where reference ~* $1`,
-    [`^INV-${year}-[0-9]{1,9}$`, `^INV-${year}-([0-9]+)$`]);
+    `select max(substring(reference from $2)::int) as n from invoices where reference ~* $1 and ($3::uuid is null or workspace_id = $3)`,
+    [`^INV-${year}-[0-9]{1,9}$`, `^INV-${year}-([0-9]+)$`, ws]);
   return prefix + String((r?.n ?? 0) + 1).padStart(3, "0");
 }
 
@@ -110,11 +113,11 @@ export async function createInvoice(db: Db, actor: Actor, raw: unknown, opts: { 
   if (!r.success) throw new DomainError(firstIssue(r.error));
   const input = r.data;
   return db.tx(async (q) => {
-    if (auto) input.reference = await nextInvoiceReference(q);
-    const s = await getSupplier(q, input.supplierId);
+    const s = await getSupplier(q, input.supplierId, actor.workspaceId ?? null);
     if (!s) throw new DomainError("Supplier not found.");
+    if (auto) input.reference = await nextInvoiceReference(q, s.workspace_id);
     if (s.status !== "active") throw new DomainError(`Supplier ${s.name} is ${s.status}; invoices can't be created.`);
-    if ((await q.query(`select 1 from invoices where lower(reference) = lower($1)`, [input.reference])).length) {
+    if ((await q.query(`select 1 from invoices where lower(reference) = lower($1) and workspace_id = $2`, [input.reference, s.workspace_id])).length) {
       throw new DomainError(`Invoice reference ${input.reference} already exists.`);
     }
     const [row] = await q.query<{ id: string }>(
@@ -132,15 +135,15 @@ export async function createInvoice(db: Db, actor: Actor, raw: unknown, opts: { 
   });
 }
 
-async function load(q: Queryable, id: string): Promise<Invoice> {
-  const inv = await getInvoice(q, id);
+async function load(q: Queryable, id: string, actor: Actor): Promise<Invoice> {
+  const inv = await getInvoice(q, id, actor.workspaceId ?? null);
   if (!inv) throw new DomainError("Invoice not found.", "not_found");
   return inv;
 }
 
 export async function submitForApproval(db: Db, actor: Actor, id: string) {
   return db.tx(async (q) => {
-    const inv = await load(q, id);
+    const inv = await load(q, id, actor);
     if (inv.status !== "draft") throw new DomainError(`Only draft invoices can be submitted (this one is ${inv.status}).`);
     await q.query(`update invoices set status='awaiting_approval', updated_at=now() where id=$1`, [id]);
     await recordAudit(q, actor, { action: "invoice.submitted", entityType: "invoice", entityId: id, summary: `Submitted ${inv.reference} for approval` });
@@ -154,7 +157,7 @@ export async function submitForApproval(db: Db, actor: Actor, id: string) {
 export async function approveInvoice(db: Db, actor: Actor, id: string, note?: string) {
   if (!canApprove(actor)) throw new DomainError("Only an approver can approve invoices.", "forbidden");
   return db.tx(async (q) => {
-    const inv = await load(q, id);
+    const inv = await load(q, id, actor);
     if (inv.status !== "awaiting_approval") throw new DomainError(`Invoice is ${inv.status}, not awaiting approval.`);
     if (inv.created_by && inv.created_by === actor.id) {
       throw new DomainError("You created this invoice. A different person must approve it (maker-checker).", "forbidden");
@@ -181,7 +184,7 @@ export async function rejectInvoice(db: Db, actor: Actor, id: string, note: stri
   if (!canApprove(actor)) throw new DomainError("Only an approver can reject invoices.", "forbidden");
   if (!note?.trim()) throw new DomainError("Give a reason for rejecting.");
   return db.tx(async (q) => {
-    const inv = await load(q, id);
+    const inv = await load(q, id, actor);
     if (inv.status !== "awaiting_approval") throw new DomainError(`Invoice is ${inv.status}, not awaiting approval.`);
     await q.query(
       `insert into invoice_approvals (invoice_id, decision, approver_id, amount, note) values ($1,'rejected',$2,$3,$4)`,
@@ -195,7 +198,7 @@ export async function rejectInvoice(db: Db, actor: Actor, id: string, note: stri
 export async function cancelInvoice(db: Db, actor: Actor, id: string, reason: string) {
   if (!reason?.trim()) throw new DomainError("Give a reason for cancelling.");
   return db.tx(async (q) => {
-    const inv = await load(q, id);
+    const inv = await load(q, id, actor);
     if (["paid", "cancelled"].includes(inv.status)) throw new DomainError(`Invoice is already ${inv.status}.`);
     if (BigInt(inv.settled_amount) > 0n) throw new DomainError("Funds have already been received against this invoice. Resolve it through the exception centre instead.");
     const inflight = await q.query(`select 1 from payment_attempts where invoice_id=$1 and status in ('initiated','submitted','confirming')`, [id]);

@@ -283,4 +283,113 @@ alter table sessions enable row level security;
 alter table supplier_invites enable row level security;
 `,
   },
+  {
+    id: "0004_workspaces",
+    sql: /* sql */ `
+-- Workspaces: every account works in its own private workspace. "Try the demo" shares the demo workspace,
+-- which keeps all records created before workspaces existed (demo scenarios and the live test payments).
+create table workspaces (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  is_demo boolean not null default false,
+  created_at timestamptz not null default now()
+);
+alter table workspaces enable row level security;
+insert into workspaces (id, name, is_demo) values ('00000000-0000-4000-8000-0000000000d0', 'Apex Imports (demo)', true);
+
+alter table profiles add column workspace_id uuid references workspaces(id);
+update profiles set workspace_id = '00000000-0000-4000-8000-0000000000d0' where is_demo;
+-- Existing real (non-supplier) accounts each get their own, empty workspace (id = profile id).
+insert into workspaces (id, name) select id, coalesce(name, split_part(display_name, ' (', 1)) || '''s workspace'
+  from profiles where not is_demo and role <> 'supplier';
+update profiles set workspace_id = id where not is_demo and role <> 'supplier';
+
+-- Suppliers carry the workspace; everything else inherits it. Every record that exists today (demo scenarios
+-- and the verified live test payments) stays in the demo workspace, so new accounts start empty.
+alter table suppliers add column workspace_id uuid references workspaces(id);
+update suppliers set workspace_id = '00000000-0000-4000-8000-0000000000d0' where workspace_id is null;
+alter table suppliers alter column workspace_id set not null;
+create index suppliers_workspace on suppliers(workspace_id);
+update profiles p set workspace_id = s.workspace_id from suppliers s where p.role = 'supplier' and s.id = p.supplier_id;
+update profiles set workspace_id = '00000000-0000-4000-8000-0000000000d0' where workspace_id is null;
+alter table profiles alter column workspace_id set not null;
+
+-- References are unique per workspace (every workspace starts its own SUP-0001 and INV-<year>-001).
+alter table suppliers drop constraint suppliers_reference_key;
+create unique index suppliers_workspace_reference on suppliers(workspace_id, reference);
+alter table invoices drop constraint invoices_reference_key;
+
+alter table invoices add column workspace_id uuid references workspaces(id);
+update invoices i set workspace_id = s.workspace_id from suppliers s where s.id = i.supplier_id;
+alter table invoices alter column workspace_id set not null;
+create unique index invoices_workspace_reference on invoices(workspace_id, lower(reference));
+
+alter table payment_attempts add column workspace_id uuid references workspaces(id);
+update payment_attempts a set workspace_id = s.workspace_id from suppliers s where s.id = a.supplier_id;
+alter table payment_attempts alter column workspace_id set not null;
+create index payment_attempts_workspace on payment_attempts(workspace_id);
+
+alter table reconciliation_results add column workspace_id uuid references workspaces(id);
+update reconciliation_results r set workspace_id = i.workspace_id from invoices i where i.id = r.invoice_id;
+update reconciliation_results r set workspace_id = a.workspace_id from payment_attempts a where r.workspace_id is null and a.id = r.payment_attempt_id;
+update reconciliation_results r set workspace_id = e.ws from (
+  select x.reconciliation_result_id as rid, s.workspace_id as ws from exceptions x join suppliers s on s.id = x.supplier_id
+  where x.reconciliation_result_id is not null) e where r.workspace_id is null and r.id = e.rid;
+update reconciliation_results set workspace_id = '00000000-0000-4000-8000-0000000000d0' where workspace_id is null;
+alter table reconciliation_results alter column workspace_id set not null;
+
+alter table exceptions add column workspace_id uuid references workspaces(id);
+update exceptions e set workspace_id = coalesce(
+  (select workspace_id from invoices where id = e.invoice_id),
+  (select workspace_id from suppliers where id = e.supplier_id),
+  (select workspace_id from payment_attempts where id = e.payment_attempt_id),
+  '00000000-0000-4000-8000-0000000000d0');
+alter table exceptions alter column workspace_id set not null;
+create index exceptions_workspace on exceptions(workspace_id);
+
+-- Fill workspace_id on insert from the parent record, so writers never have to pass it.
+create function set_workspace_from_parent() returns trigger language plpgsql as $$
+begin
+  if new.workspace_id is null then
+    if tg_table_name = 'invoices' or tg_table_name = 'payment_attempts' then
+      select workspace_id into new.workspace_id from suppliers where id = new.supplier_id;
+    elsif tg_table_name = 'reconciliation_results' then
+      select workspace_id into new.workspace_id from invoices where id = new.invoice_id;
+      if new.workspace_id is null then
+        select workspace_id into new.workspace_id from payment_attempts where id = new.payment_attempt_id;
+      end if;
+    elsif tg_table_name = 'exceptions' then
+      select workspace_id into new.workspace_id from invoices where id = new.invoice_id;
+      if new.workspace_id is null then select workspace_id into new.workspace_id from suppliers where id = new.supplier_id; end if;
+      if new.workspace_id is null then select workspace_id into new.workspace_id from payment_attempts where id = new.payment_attempt_id; end if;
+    end if;
+  end if;
+  return new;
+end $$;
+create trigger invoices_workspace before insert on invoices for each row execute function set_workspace_from_parent();
+create trigger payment_attempts_workspace before insert on payment_attempts for each row execute function set_workspace_from_parent();
+create trigger reconciliation_results_workspace before insert on reconciliation_results for each row execute function set_workspace_from_parent();
+create trigger exceptions_workspace before insert on exceptions for each row execute function set_workspace_from_parent();
+
+-- Audit rows are append-only, so their workspace is derived from the entity when read, never written back.
+create function entity_workspace(etype text, eid text) returns uuid language sql stable as $$
+  select case etype
+    when 'supplier' then (select workspace_id from suppliers where id::text = eid)
+    when 'invoice' then (select workspace_id from invoices where id::text = eid)
+    when 'exception' then (select workspace_id from exceptions where id::text = eid)
+    when 'profile' then (select workspace_id from profiles where id::text = eid)
+    when 'workspace' then (select id from workspaces where id::text = eid)
+  end
+$$;
+
+-- Invites: supplier portal invites, and teammate invites (operator/approver) into a workspace.
+alter table supplier_invites alter column supplier_id drop not null;
+alter table supplier_invites add column kind text not null default 'supplier' check (kind in ('supplier','team'));
+alter table supplier_invites add column role text check (role is null or role in ('operator','approver'));
+alter table supplier_invites add column workspace_id uuid references workspaces(id);
+update supplier_invites i set workspace_id = s.workspace_id from suppliers s where s.id = i.supplier_id;
+alter table supplier_invites add constraint invite_shape check (
+  (kind = 'supplier' and supplier_id is not null) or (kind = 'team' and role is not null and workspace_id is not null));
+`,
+  },
 ];

@@ -1,7 +1,7 @@
 /**
- * LOCAL E2E (browser): landing → sign up (operator) → tour → supplier → invoice (auto number) → submit →
- * approver account → approve → operator pays queue; demo entry and switching; supplier invite + portal;
- * mobile hamburger menu. Run against an isolated server:
+ * LOCAL E2E (browser): demo guide + demo data → landing → sign up (operator) into an EMPTY private workspace →
+ * tour → supplier → invoice (auto number) → submit → teammate invite → approver joins the workspace → approve →
+ * operator pays queue; demo switching; supplier invite + portal; mobile hamburger menu. Run against an isolated server:
  *   PGLITE_DIR=./.data/e2e npx next start -p 3130
  *   BASE=http://localhost:3130 SHOTS=<dir> npx tsx tests/e2e/accounts.ts
  */
@@ -24,12 +24,12 @@ async function check(page: Page, name: string, cond: boolean | Promise<boolean>)
 const has = (page: Page, text: string | RegExp) => page.getByText(text).first().isVisible().catch(() => false);
 const settle = (page: Page) => page.waitForLoadState("networkidle").catch(() => {});
 
-async function signUp(page: Page, name: string, email: string, role: "operator" | "approver") {
-  await page.goto(`${BASE}/signup`);
+async function signUp(page: Page, name: string, email: string, role: "operator" | "approver" | { invite: string }) {
+  await page.goto(typeof role === "string" ? `${BASE}/signup` : role.invite.startsWith("http") ? role.invite : BASE + role.invite);
   await page.fill('input[name="name"]', name);
   await page.fill('input[name="email"]', email);
   await page.fill('input[name="password"]', "correct-horse-1");
-  await page.check(`input[name="role"][value="${role}"]`);
+  if (typeof role === "string") await page.check(`input[name="role"][value="${role}"]`);
   await page.click('button:has-text("Create account")');
   await page.waitForURL(/\/dashboard$/);
   await page.waitForSelector("text=Good to see you");
@@ -55,6 +55,24 @@ try {
   const og = await page.request.get(`${BASE}/opengraph-image`);
   await check(page, "favicon and link-preview image served", icon.ok() && og.ok() && (og.headers()["content-type"] ?? "").includes("image/png"));
 
+  // Try the demo first: the demo guide opens once, and demo data exists that a new account must NOT see.
+  await page.goto(BASE);
+  await page.click('button:has-text("Try the demo, no sign-up")');
+  await page.waitForURL(/\/dashboard$/);
+  await check(page, "demo guide opens on the first demo visit", (async () => { await page.waitForSelector('[role="dialog"]', { timeout: 5000 }); return has(page, "Welcome to the SettleDesk demo"); })());
+  await page.click('[role="dialog"] button:has-text("Next")');
+  await check(page, "demo guide step 1 says how to create an invoice", has(page, "1. Create an invoice as Maya"));
+  await page.click('button:has-text("Skip tour")');
+  await check(page, "dashboard shows the Demo guide card", (async () => (await has(page, "Demo guide: pay a supplier in a few minutes")) && (await page.locator('[data-testid="demo-guide"] li').count()) === 6)());
+  await page.goto(`${BASE}/exceptions`);
+  if (await page.locator('button:has-text("Load demo scenarios")').count()) {
+    await page.click('button:has-text("Load demo scenarios")');
+    await page.waitForSelector("text=Loaded", { timeout: 60000 });
+  }
+  await page.goto(`${BASE}/invoices`);
+  await check(page, "demo workspace holds the demo invoices", page.waitForSelector("text=DEMO-OVR-01", { timeout: 15000 }).then(() => true, () => false));
+  await logOut(page);
+
   // Operator signs up; the tour starts automatically.
   await signUp(page, "Olivia Operator", `olivia${tag}@example.com`, "operator");
   await check(page, "tour opens for a new account", (async () => { await page.waitForSelector('[role="dialog"]', { timeout: 5000 }); return has(page, "Welcome to SettleDesk, Olivia"); })());
@@ -64,6 +82,14 @@ try {
   await page.reload(); await settle(page);
   await check(page, "tour does not reopen after skipping", (async () => { await page.waitForTimeout(1200); return (await page.locator('[role="dialog"]').count()) === 0; })());
   await check(page, "operator dashboard shows the pay queue", has(page, "Approved and ready to pay"));
+  await check(page, "a new account gets Getting started, not the demo guide", (async () => (await has(page, "Getting started")) && !(await has(page, "Demo guide")))());
+  await check(page, "a new account's dashboard has no demo data", (async () => !(await has(page, /tagged Demo/)) && !(await has(page, "DEMO-")))());
+  await page.goto(`${BASE}/invoices`); await page.waitForSelector("h1");
+  await check(page, "a new account's invoice list is empty", (async () => !(await has(page, "DEMO-OVR-01")) && (await page.locator("tbody tr td:has-text('INV-')").count()) === 0)());
+  await page.goto(`${BASE}/suppliers`); await page.waitForSelector("h1");
+  await check(page, "a new account sees none of the demo suppliers", (async () => !(await has(page, "Harbor Logistics BV")))());
+  await page.goto(`${BASE}/exceptions`); await page.waitForSelector("h1");
+  await check(page, "a new account can't load demo scenarios", (async () => (await page.locator('button:has-text("Load demo scenarios")').count()) === 0)());
 
   // Supplier + invoice with the auto number.
   await page.goto(`${BASE}/suppliers/new`);
@@ -82,6 +108,19 @@ try {
   const invoiceUrl = page.url();
   await page.click('button:has-text("Submit for approval")');
   await check(page, "submitted without freezing", (async () => { await page.waitForSelector("text=Awaiting approval", { timeout: 10000 }); return has(page, /Waiting for an approver/); })());
+  // Back arrow: in-app history first, otherwise up one level.
+  await page.goto(`${BASE}/invoices`);
+  await page.locator(`a:has-text("${ref}")`).first().click();
+  await page.waitForURL(/\/invoices\/[0-9a-f-]{36}$/);
+  await page.click('button[aria-label="Go back to the previous page"]');
+  await check(page, "back arrow returns to the previous page", page.waitForURL(/\/invoices$/, { timeout: 15000 }).then(() => true, () => false));
+  const fresh = await ctx.newPage();
+  await fresh.goto(`${invoiceUrl}/pay`);
+  await fresh.click('button[aria-label="Go back to the previous page"]');
+  await check(fresh, "back arrow on a directly opened page goes up one level", fresh.waitForURL(invoiceUrl, { timeout: 15000 }).then(() => true, () => false));
+  await fresh.close();
+  await page.goto(`${BASE}/dashboard`);
+  await check(page, "no back arrow on the dashboard", (async () => { await page.waitForSelector("text=Good to see you"); return (await page.locator('button[aria-label="Go back to the previous page"]').count()) === 0; })());
   await page.goto(`${BASE}/invoices/new`);
   const ref2 = await page.inputValue('input[name="reference"]');
   await check(page, `next number increments (${ref} → ${ref2})`, Number(ref2.split("-")[2]) === Number(ref.split("-")[2]) + 1);
@@ -91,10 +130,19 @@ try {
   await page.click('button:has-text("Create invite link")');
   const link = await page.locator('input[aria-label="Invite link"]').inputValue({ timeout: 10000 });
   await check(page, "supplier invite link created", link.includes("/signup?invite="));
+
+  // Invite an approver into this workspace from the Team page.
+  await page.goto(`${BASE}/team`);
+  await page.selectOption('select[name="role"]', "approver");
+  await page.click('button:has-text("Create invite link")');
+  const teamLink = await page.locator('input[aria-label="Teammate invite link"]').inputValue({ timeout: 10000 });
+  await check(page, "teammate invite link created", teamLink.includes("/signup?invite="));
   await logOut(page);
 
-  // Approver signs up and approves; the tour text is role-specific.
-  await signUp(page, "Aaron Approver", `aaron${tag}@example.com`, "approver");
+  // Approver joins through the invite and approves; the tour text is role-specific.
+  await page.goto(teamLink.startsWith("http") ? teamLink : BASE + teamLink);
+  await check(page, "teammate invite names the workspace and role", (async () => (await has(page, /Join .*workspace/)) && (await has(page, /invited as Finance Approver/)))());
+  await signUp(page, "Aaron Approver", `aaron${tag}@example.com`, { invite: teamLink });
   await check(page, "approver tour text", (async () => { await page.waitForSelector('[role="dialog"]'); return has(page, /As an approver/); })());
   await page.click('button:has-text("Skip tour")');
   await check(page, "approver dashboard lists the invoice to approve", (async () => (await has(page, "Waiting for your approval")) && (await has(page, ref)))());
@@ -136,13 +184,13 @@ try {
   await page.click('button:has-text("Try the demo, no sign-up")');
   await page.waitForURL(/\/dashboard$/);
   await page.waitForSelector("text=Good to see you");
-  await check(page, "demo signs in as Maya without a tour popping up", (async () => (await has(page, "Good to see you, Maya")) && (await page.locator('[role="dialog"]').count()) === 0)());
+  await check(page, "demo signs in as Maya; the demo guide doesn't reopen", (async () => (await has(page, "Good to see you, Maya")) && (await page.locator('[role="dialog"]').count()) === 0)());
   await page.click('[data-tour="user-menu"]');
   await page.click('button:has-text("Switch to Daniel (Approver)")');
   await check(page, "switched to Daniel", page.waitForSelector("text=Good to see you, Daniel", { timeout: 30000 }).then(() => true, () => false));
   await page.click('[data-tour="user-menu"]');
-  await page.click('button:has-text("Take the tour")');
-  await check(page, "tour can be restarted from the user menu", has(page, "Welcome to SettleDesk, Daniel"));
+  await page.click('button:has-text("Show the demo guide")');
+  await check(page, "demo guide can be reopened from the user menu", has(page, "Welcome to the SettleDesk demo"));
   await page.keyboard.press("Escape");
 
   // Mobile: hamburger menu.

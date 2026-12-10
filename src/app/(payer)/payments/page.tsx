@@ -3,12 +3,14 @@ import { ActionForm } from "@/components/ActionForm";
 import { Addr, Badge, Card, DateTime, DemoTag, Money, PageHeader, Table, Td, TxLink } from "@/components/ui";
 import { recheckAttemptAction } from "@/app/actions";
 import { db } from "@/lib/database/db";
+import { payerActor } from "@/lib/actor-server";
 import { listAttempts } from "@/features/payments/queries";
 
 const RECHECKABLE = ["submitted", "confirming", "not_found"];
 
 export default async function PaymentsPage() {
-  const attempts = await listAttempts(await db());
+  const actor = await payerActor();
+  const attempts = await listAttempts(await db(), actor.workspaceId ?? null);
   return (
     <>
       <PageHeader eyebrow="Execution" title="Payments" subtitle="Every payment attempt and what Aevum independently confirms about it. Unknown is never shown as failed." />

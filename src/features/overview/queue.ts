@@ -27,7 +27,8 @@ const SELECT = `select i.id, i.reference, s.name as supplier_name, i.amount::tex
 
 export async function workQueue(q: Queryable, actor: Actor): Promise<QueueGroup[]> {
   const me = actor.id || null;
-  const rows = (where: string) => q.query<QueueItem>(`${SELECT} where ${where} order by i.is_demo, i.updated_at desc limit 8`, [me]);
+  const ws = actor.workspaceId ?? null;
+  const rows = (where: string) => q.query<QueueItem>(`${SELECT} where ($2::uuid is null or i.workspace_id = $2) and ${where} order by i.is_demo, i.updated_at desc limit 8`, [me, ws]);
 
   if (actor.role === "approver" || actor.role === "admin") {
     const [toApprove, ownWaiting] = await Promise.all([

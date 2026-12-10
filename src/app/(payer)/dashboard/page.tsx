@@ -4,6 +4,8 @@ import { currentActor } from "@/lib/actor-server";
 import { db } from "@/lib/database/db";
 import { getOverview } from "@/features/overview/service";
 import { getJourney } from "@/features/overview/journey";
+import { DEMO_GUIDE } from "@/features/overview/demo-guide";
+import { StartTour } from "@/components/StartTour";
 import { listAudit } from "@/features/audit/service";
 import { workQueue, type QueueGroup } from "@/features/overview/queue";
 import { ROLE_TITLE } from "@/lib/actor";
@@ -18,7 +20,8 @@ const DOT: Record<string, string> = {
 export default async function DashboardPage() {
   const q = await db();
   const actor = await currentActor();
-  const [o, journey, recent, queue] = await Promise.all([getOverview(q), getJourney(q), listAudit(q, { limit: 8 }), workQueue(q, actor)]);
+  const ws = actor.workspaceId ?? null;
+  const [o, journey, recent, queue] = await Promise.all([getOverview(q, ws), getJourney(q, ws), listAudit(q, ws, { limit: 8 }), workQueue(q, actor)]);
   const next = journey.findIndex((s) => !s.done);
   const doneCount = journey.filter((s) => s.done).length;
   const first = (actor.name ?? actor.label).split(" ")[0];
@@ -57,8 +60,31 @@ export default async function DashboardPage() {
       {o.demoRecords > 0 && <p className="mt-2 text-xs text-faint">Totals include {o.demoRecords} invoice(s) tagged Demo. Demo records are never presented as chain evidence.</p>}
 
       <div className="mt-6 grid gap-6 lg:grid-cols-5">
-        {/* Guided journey */}
-        <Card className="lg:col-span-3" title="Demo journey: Apex Imports pays GlobalParts Ltd"
+        {/* Guided demo (shared demo workspace) or getting started (own workspace) */}
+        {actor.isDemo ? (
+        <Card className="lg:col-span-3" title="Demo guide: pay a supplier in a few minutes"
+          description="You're in the shared demo: Apex Imports pays GlobalParts Ltd. Records here are test data that other visitors can see. Follow these steps, or let the guided tour point the way."
+          actions={<StartTour />}>
+          <ol className="space-y-1" data-testid="demo-guide">
+            {DEMO_GUIDE.map((s, i) => (
+              <li key={s.key} className={`flex items-start gap-3 rounded-xl px-3 py-2.5 ${i === 0 ? "bg-action-tint/70 ring-1 ring-inset ring-action/20" : ""}`}>
+                <span className={`mt-0.5 grid size-6 shrink-0 place-items-center rounded-full text-[11.5px] font-semibold ${i === 0 ? "bg-action text-white" : "bg-line text-muted"}`}>{i + 1}</span>
+                <div className="min-w-0 flex-1">
+                  <div className="text-[14px] font-medium text-text">{s.title}
+                    {s.who !== "Either" && <span className="ml-2 rounded-full bg-line px-2 py-0.5 text-[11px] font-medium text-muted">as {s.who}</span>}
+                  </div>
+                  <div className="mt-0.5 text-[12.5px] text-muted">{s.detail}</div>
+                </div>
+                <Link href={s.href} className={i === 0 ? `${btn.action} shrink-0 !px-3.5 !py-1.5 !text-[13px]` : "shrink-0 pt-0.5 text-[12.5px] text-muted hover:text-action"}>{s.cta}{i === 0 ? " →" : ""}</Link>
+              </li>
+            ))}
+          </ol>
+          <p className="mt-4 border-t border-line pt-4 text-[13px] text-muted">
+            Ready for your own? <Link href="/signup" className="font-medium text-action hover:underline">Sign up</Link> for a private workspace that starts empty.
+          </p>
+        </Card>
+        ) : (
+        <Card className="lg:col-span-3" title="Getting started"
           description={next === -1 ? "Complete. Every step is backed by real records." : `${doneCount} of ${journey.length} steps done. Next: ${journey[next]!.title.toLowerCase()}.`}
           actions={<span className="rounded-full bg-line px-2.5 py-1 text-[12px] font-medium tabular-nums text-muted">{doneCount}/{journey.length}</span>}>
           <div className="mb-4 h-1.5 overflow-hidden rounded-full bg-line">
@@ -82,6 +108,7 @@ export default async function DashboardPage() {
             })}
           </ol>
         </Card>
+        )}
 
         <div className="grid gap-6 lg:col-span-2">
           <Card title="Payment states" description="Unknown is never shown as failed.">
@@ -97,7 +124,7 @@ export default async function DashboardPage() {
             )}
           </Card>
           <Card title="Recent activity" description="From the append-only audit trail" actions={<Link className="text-[13px] font-medium text-action" href="/audit">View all</Link>}>
-            {recent.length === 0 ? <p className="text-sm text-muted">No activity yet. Start with step 1 of the journey.</p> : (
+            {recent.length === 0 ? <p className="text-sm text-muted">No activity yet. Start with step 1 of Getting started.</p> : (
               <ul className="divide-y divide-line">
                 {recent.map((a) => (
                   <li key={a.id} className="flex gap-3 py-2.5 first:pt-0">

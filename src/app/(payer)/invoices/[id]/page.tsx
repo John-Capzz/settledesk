@@ -17,12 +17,12 @@ import { listExceptions } from "@/features/exceptions/service";
 export default async function InvoicePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const q = await db();
-  const inv = await getInvoice(q, id);
-  if (!inv) notFound();
   const actor = await currentActor();
+  const inv = await getInvoice(q, id, actor.workspaceId ?? null);
+  if (!inv) notFound();
   const [approvals, approval, wallet, attempts, audit, exceptions] = await Promise.all([
-    listApprovals(q, id), currentApproval(q, id), activeWallet(q, inv.supplier_id), listAttempts(q, { invoiceId: id }), listAudit(q, { entityIds: [id] }),
-    listExceptions(q, { invoiceId: id }),
+    listApprovals(q, id), currentApproval(q, id), activeWallet(q, inv.supplier_id), listAttempts(q, inv.workspace_id, { invoiceId: id }), listAudit(q, null, { entityIds: [id] }),
+    listExceptions(q, inv.workspace_id, { invoiceId: id }),
   ]);
   const owed = outstanding(inv);
   const payable = ["approved", "partially_paid"].includes(inv.status) && owed > 0n;

@@ -35,6 +35,8 @@ SettleDesk treats every transaction hash as a claim and only trusts what the cha
 |---|---|
 | Network | Chain id 44005, tUSD8 at `0x456569838f1d43009A91ebA4263147Afd7233483` with 6 decimals, checked live over RPC. |
 | Proof-of-life transfer signed by the builder's wallet | [`0x7d87f154…9704`](https://explorer-test.qday.info/tx/0x7d87f154183d032d9b3768dbf1294ff839c877ecdc2ca230fb855cb839719704), confirmed at block 5,335,802: 0.01 tUSD8, one `Transfer` log. Verified independently with `npm run verify-tx`. |
+| Exact payment through the live app (INV-2026-002, 0.30 tUSD8) | [`0xcbf86475…3049`](https://explorer-test.qday.info/tx/0xcbf86475f0a292565ee705b1282f5eca37fe69ea333912d062e4b54988213049), confirmed at block 5,360,853: 0.30 tUSD8 payer → GlobalParts' approved wallet. SettleDesk reconciled it **Exact**; invoice **Paid**. Verified with `npm run verify-tx`. |
+| Deliberate partial payment through the live app (INV-2026-003, 0.05 of 0.10 tUSD8) | [`0x8c76c488…71a4`](https://explorer-test.qday.info/tx/0x8c76c4881c6ea538e5616752550ba8605a2f9677e22d9c3b88ddc358510471a4), confirmed at block 5,361,111: 0.05 tUSD8. Reconciled **Partial**; invoice **Partially paid**, 0.05 tUSD8 still due. Verified with `npm run verify-tx`. |
 | Full payment UI against Aevum's real tUSD8 contract | 14/14 browser steps on a local anvil fork of Aevum: exact payment, deliberate partial, wallet rejection, forced on-chain revert. |
 | Scanner against live Aevum | Read-only scan of live blocks completed (no transactions sent). |
 
@@ -51,11 +53,14 @@ npm install
 npm run dev          # http://localhost:3000 (embedded Postgres in ./.data, no setup)
 ```
 
-Open the landing page and either **sign up** (email + password; choose operator or approver) or click **Try the demo**
-to enter as the demo operator, Maya, with no account. New accounts get a short guided tour (restart it from the user menu).
-Then follow the **Demo journey** card on the dashboard. It walks the challenge scenario, *Apex Imports pays
-GlobalParts Ltd invoice INV-2026-001*, step by step: add the supplier and wallet, create and submit the invoice, switch to
-the demo approver Daniel (user menu, top right), approve, pay, and watch verification and reconciliation happen.
+Open the landing page and either **sign up** or click **Try the demo**.
+
+- **Sign up** (email + password; operator or approver) gives you a **private workspace that starts empty**: only you and
+  the teammates you invite (More → Team) see its suppliers, invoices and payments. A short tour and a *Getting started*
+  checklist show the next step. Maker-checker needs a second person, so invite an approver from the Team page.
+- **Try the demo** enters the shared demo workspace as Maya (operator), with no account. A **demo guide** opens on the first
+  visit and the dashboard lists the steps: create an invoice for GlobalParts Ltd, submit it, switch to Daniel (approver,
+  user menu top right), approve, pay, then see the verified payments and the exception centre.
 Invoice numbers follow a series (INV-<year>-001, -002, …) and can be overridden. Suppliers get a read-only portal through a
 one-time invite link created on their supplier page.
 
@@ -104,10 +109,10 @@ payments are direct ERC-20 transfers, which keeps the trust surface to the token
 
 | Command | What it covers | Type |
 |---|---|---|
-| `npm test` | 74 unit and service tests: money, verification, reconciliation engine, payment lifecycle, scanner, exception workflow, demo scenarios, assistant | Simulated chain, in-memory Postgres |
+| `npm test` | 91 unit and service tests: money, verification, reconciliation engine, payment lifecycle, scanner, exception workflow, demo scenarios, assistant, accounts and workspace isolation | Simulated chain, in-memory Postgres |
 | `npm run test:live` | Chain id, token metadata, independent verification of a real transfer | Live Aevum, read-only |
-| `npm run test:pg` | Concurrent cold-start migrations, full scenarios and append-only audit on real Postgres (needs `TEST_PG_URL`) | Real Postgres |
-| `npm run test:e2e` | Browser journeys: payables workflow, exception centre, assistant (needs a running server, `BASE=…`) | Local browser |
+| `npm run test:pg` | Concurrent cold-start migrations, full scenarios, append-only audit, and the workspace upgrade of a database with existing records, on real Postgres (needs `TEST_PG_URL`) | Real Postgres |
+| `npm run test:e2e` | Browser journeys: accounts, private workspaces, demo guide, payables workflow, exception centre, assistant (needs a running server, `BASE=…`) | Local browser |
 | `tests/e2e/stage4.ts` | Review & pay UI end to end on an anvil fork of Aevum (setup in [docs/aevum-test.md](docs/aevum-test.md)) | Local fork |
 | `npm run verify-tx -- 0x…` | Verify any Aevum transaction from the command line | Live, read-only |
 
@@ -115,8 +120,11 @@ payments are direct ERC-20 transfers, which keeps the trust surface to the token
 
 - **Testnet only.** tUSD8 is a test token; nothing here moves real value.
 - **Simple accounts.** Email + password with server-side sessions; no email verification, password reset or login rate
-  limiting yet. Anyone can sign up as operator or approver (it's a testnet demo with one shared workspace); maker-checker
-  is still enforced per person. Demo profiles (Maya, Daniel) are shared by everyone who clicks *Try the demo*.
+  limiting yet. Each sign-up gets a private workspace; the founder picks their own role, teammates get the role in their
+  invite, and maker-checker is enforced per person. Demo profiles (Maya, Daniel) and the demo workspace are shared by
+  everyone who clicks *Try the demo*.
+- If two workspaces register the same supplier wallet, an unknown inbound transfer found by a scan is recorded only in the
+  first workspace that sees it.
 - A registered wallet is an approved destination, not proof of the supplier's legal identity.
 - Faucet limits (about 5 tUSD8) keep live invoices small; larger amounts appear only in labelled demo data.
 

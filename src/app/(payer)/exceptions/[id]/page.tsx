@@ -30,9 +30,10 @@ function evidenceRows(ev: Record<string, unknown>, demo: boolean): [ReactNode, R
 export default async function ExceptionPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const d = await db();
-  const e = await getException(d, id);
+  const actor = await currentActor();
+  const e = await getException(d, id, actor.workspaceId ?? null);
   if (!e) notFound();
-  const [notes, audit, actor] = await Promise.all([listNotes(d, e.id), listAudit(d, { entityIds: [e.id], limit: 50 }), currentActor()]);
+  const [notes, audit] = await Promise.all([listNotes(d, e.id), listAudit(d, null, { entityIds: [e.id], limit: 50 })]);
   const next = TRANSITIONS[e.status];
   const blocking = BLOCKING_EXCEPTIONS.includes(e.type);
   const approverOnly = blocking && !canApprove(actor);
@@ -40,7 +41,6 @@ export default async function ExceptionPage({ params }: { params: Promise<{ id: 
 
   return (
     <>
-      <div className="mb-3 text-sm"><Link href="/exceptions" className="text-muted hover:text-text">← Exception centre</Link></div>
       <PageHeader
         eyebrow={`${e.reference} · ${humanize(e.type)}`}
         title={<>{e.title}{e.is_demo && <DemoTag />}</>}

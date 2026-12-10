@@ -37,7 +37,8 @@ async function linkReferences(ctx: ToolContext, a: AssistantAnswer): Promise<Ass
   const links = [...a.links];
   const add = (label: string, href: string) => { if (!have.has(href) && links.length < 10) { have.add(href); links.push({ label, href }); } };
   const inv = await ctx.q.query<{ id: string; reference: string }>(
-    `select id, reference from invoices where position(upper(reference) in upper($1)) > 0 order by length(reference) desc limit 8`, [a.text]);
+    `select id, reference from invoices where position(upper(reference) in upper($1)) > 0 and ($2::uuid is null or workspace_id = $2)
+     order by length(reference) desc limit 8`, [a.text, ctx.ws]);
   for (const i of inv) add(i.reference, `/invoices/${i.id}`);
   for (const r of new Set((a.text.match(/\bEXC-\d{3,}\b/gi) ?? []).map((x) => x.toUpperCase()))) add(r, `/exceptions/${r}`);
   return { ...a, links };

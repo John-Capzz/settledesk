@@ -3,13 +3,15 @@ import { ActionForm } from "@/components/ActionForm";
 import { Card, Field, inputCls, PageHeader } from "@/components/ui";
 import { createInvoiceAction } from "@/app/actions";
 import { db } from "@/lib/database/db";
+import { payerActor } from "@/lib/actor-server";
 import { listSuppliers } from "@/features/suppliers/service";
 import { nextInvoiceReference } from "@/features/invoices/service";
 
 export default async function NewInvoicePage({ searchParams }: { searchParams: Promise<{ supplier?: string }> }) {
   const { supplier } = await searchParams;
   const q = await db();
-  const [all, nextRef] = await Promise.all([listSuppliers(q), nextInvoiceReference(q)]);
+  const ws = (await payerActor()).workspaceId ?? null;
+  const [all, nextRef] = await Promise.all([listSuppliers(q, ws), nextInvoiceReference(q, ws)]);
   const suppliers = all.filter((s) => s.status === "active");
   if (!suppliers.length) {
     return (

@@ -7,12 +7,12 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { payerActor, sessionUser, startSession, stopSession } from "@/lib/actor-server";
-import { createSupplierInvite, demoProfile, logIn, signUp } from "@/features/auth/service";
+import { createSupplierInvite, demoProfile, logIn, signUp, createTeamInvite } from "@/features/auth/service";
 import { db } from "@/lib/database/db";
 import { DomainError } from "@/lib/errors";
 import { changeWallet, createSupplier, registerWallet, updateSupplier } from "@/features/suppliers/service";
 import { approveInvoice, cancelInvoice, createInvoice, rejectInvoice, submitForApproval } from "@/features/invoices/service";
-import { attachTxHash, cancelAttempt, preparePayment, processAttempt, type PaymentPlan } from "@/features/payments/service";
+import { attachTxHash, cancelAttempt, getAttempt, preparePayment, processAttempt, type PaymentPlan } from "@/features/payments/service";
 import { aevumClient } from "@/lib/chain/client";
 import { addExceptionNote, changeExceptionStatus, type ExceptionStatus } from "@/features/exceptions/service";
 import { chainLogReader, scanSupplierTransfers } from "@/features/reconciliation/scanner";
@@ -45,7 +45,7 @@ async function run(fn: () => Promise<unknown>, ok?: string): Promise<ActionResul
 export async function signUpAction(_: ActionResult, f: FormData): Promise<ActionResult> {
   let dest = "/dashboard";
   try {
-    const a = await signUp(await db(), { name: str(f, "name"), email: str(f, "email"), password: str(f, "password"), role: str(f, "role"), invite: str(f, "invite") });
+    const a = await signUp(await db(), { name: str(f, "name"), email: str(f, "email"), password: str(f, "password"), role: str(f, "role"), invite: str(f, "invite"), company: str(f, "company") });
     await startSession(a.id);
     if (a.role === "supplier") dest = "/portal";
   } catch (e) {
@@ -95,6 +95,17 @@ export async function createSupplierInviteAction(_: ActionResult & { link?: stri
   } catch (e) {
     if (e instanceof DomainError) return { error: e.message };
     console.error("[invite]", e);
+    return { error: "Could not create the invite." };
+  }
+}
+
+export async function createTeamInviteAction(_: ActionResult & { link?: string }, f: FormData): Promise<ActionResult & { link?: string }> {
+  try {
+    const token = await createTeamInvite(await db(), await payerActor(), str(f, "role"));
+    return { ok: "Invite link created. Copy it now; it is shown only once.", link: `/signup?invite=${token}` };
+  } catch (e) {
+    if (e instanceof DomainError) return { error: e.message };
+    console.error("[team invite]", e);
     return { error: "Could not create the invite." };
   }
 }
@@ -186,7 +197,10 @@ export async function cancelAttemptAction(attemptId: string, reason: string): Pr
 export async function recheckAttemptAction(_: ActionResult, f: FormData): Promise<ActionResult> {
   let msg = "";
   const r = await run(async () => {
-    const res = await processAttempt(await db(), aevumClient(), str(f, "attemptId") ?? "");
+    const d = await db();
+    const id = str(f, "attemptId") ?? "";
+    if (!(await getAttempt(d, id, (await payerActor()).workspaceId ?? null))) throw new DomainError("Payment attempt not found.", "not_found");
+    const res = await processAttempt(d, aevumClient(), id);
     msg = `Checked on Aevum: ${res.status}${res.outcomes.length ? ` (${res.outcomes.join(", ")})` : ""}. ${res.explanation ?? ""}`;
   });
   return r.error ? r : { ok: msg };
@@ -208,7 +222,8 @@ export async function addExceptionNoteAction(_: ActionResult, f: FormData): Prom
 export async function scanAevumAction(_: ActionResult): Promise<ActionResult> {
   let msg = "";
   const r = await run(async () => {
-    const rep = await scanSupplierTransfers(await db(), chainLogReader(aevumClient()), { actor: await payerActor() });
+    const actor = await payerActor();
+    const rep = await scanSupplierTransfers(await db(), chainLogReader(aevumClient()), { actor, workspaceId: actor.workspaceId });
     msg = rep.skipped
       ? `Nothing to scan: ${rep.skipped}`
       : `Scanned Aevum blocks ${rep.fromBlock}–${rep.toBlock}: ${rep.logs} transfer(s) into supplier wallets, ${rep.alreadyKnown} already known, ` +
@@ -220,6 +235,9 @@ export async function scanAevumAction(_: ActionResult): Promise<ActionResult> {
 /** Loads labelled DEMO fixtures for exception types that are hard to reproduce on testnet. Never touches the chain. */
 export async function loadDemoScenariosAction(_: ActionResult): Promise<ActionResult> {
   let n = 0;
-  const r = await run(async () => { n = (await loadDemoScenarios(await db())).length; });
+  const r = await run(async () => {
+    if (!(await payerActor()).isDemo) throw new DomainError("Demo scenarios load only in the demo workspace (Try the demo).", "forbidden");
+    n = (await loadDemoScenarios(await db())).length;
+  });
   return r.error ? r : { ok: `Loaded ${n} labelled demo scenarios.` };
 }

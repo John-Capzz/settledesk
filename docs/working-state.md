@@ -1,6 +1,6 @@
 # Working state
 
-_Last updated: 2026-12-10, Stage 7: testing feedback addressed (accounts, dashboards, nav, hang fix); live in-app payment pending._
+_Last updated: 2026-12-10, Stage 7: live in-app exact + partial payments verified on Aevum; testing feedback addressed._
 Deadline: 2026-12-11 08:00 UTC. Live: https://settledesk-five.vercel.app · Repo: https://github.com/John-Capzz/settledesk
 
 ## Completed
@@ -44,6 +44,12 @@ pages (see `5347f3f`).
   a mobile hamburger; button hover states; logo, favicon, apple icon and link-preview image; invoice number series;
   maker-checker explained before clicking; loading skeleton, friendly error and 404 pages.
 
+- **Private workspaces + demo guide (D20)**: every sign-up gets its own empty workspace; teammates join via a one-time
+  invite from the new Team page; Try the demo keeps all existing data (incl. the verified live payments) in the shared
+  demo workspace; demo guide tour + dashboard card for demo visitors, Getting started checklist for real accounts.
+  Migration `0004_workspaces`; every read/mutation, the assistant, verify API and scanner are workspace-scoped.
+- Back arrow on every payer page (in-app history, else one level up); live exact + partial payment evidence recorded.
+
 ## Tested
 | Suite | Type | Result |
 |---|---|---|
@@ -71,13 +77,16 @@ pages (see `5347f3f`).
 | Production after accounts deploy (`6aa6bf4`): dashboard/invoice pages hung (postgres.js pipelining via pooler) | LIVE | found; fixed in `ea56b3a` (D18) |
 | Production after `ea56b3a`: dashboard, 3 invoice pages, lists ×3 rounds | LIVE | all 200 in 0.8–2.1 s |
 | Production smoke (now includes landing + Try the demo) | LIVE | **13/13**, twice |
+| unit after workspaces: + isolation (new account empty, cross-workspace ids not found, per-workspace numbering), team invites, demo invites off | LOCAL PGlite | **91 passed** |
+| test:pg: + `upgrade.test.ts` (0004 on a database holding pre-workspace records: demo keeps everything, real account empty) | LOCAL real Postgres | **5/5** |
+| e2e after workspaces, fresh DB: accounts (40: demo guide, clean sign-up shows no demo data, team invite, approver joins workspace, …), stage3, stage5, stage6 | LOCAL browser, prod build | **40/40, 9/9, 8/8, 5/5** |
+| e2e stage4 (wallet payment on anvil fork) after workspaces | | **not re-run** (payment services covered by unit + test:pg scenarios) |
 
 ## Not done / known gaps
-- **Live Aevum payment through the app UI**: needs the builder's wallet (exact payment, then a deliberate partial).
 - Groq free tier ≈ 8K tokens/min: rapid consecutive questions fall back to the rules engine (with a notice).
 - Claude assistant path untested against the live API (needs a key). `npm audit` shows dev-only advisories in vitest deps; production audit is clean.
-- Accounts (D17): no email verification, password reset or login throttling; one shared workspace; anyone can choose approver.
+- Accounts (D17): no email verification, password reset or login throttling; a workspace founder chooses their own role.
+- Same supplier wallet in two workspaces: an unknown inbound transfer is recorded only in the first workspace to scan it (D20).
 
 ## Next concrete task
-1. Builder: test on production (exact payment of INV-2026-001 + deliberate partial), send tx hashes.
-2. Agent: verify hashes with verify-tx, record them in README + aevum-test; then the demo video/script.
+1. Record the demo (docs/demo-script.md). Live exact + partial payments are done and verified (aevum-test.md).

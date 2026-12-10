@@ -3,6 +3,7 @@ import { ActionForm } from "@/components/ActionForm";
 import { Badge, Card, DateTime, DemoTag, Help, PageHeader, Stat, Table, Td, humanize } from "@/components/ui";
 import { loadDemoScenariosAction, scanAevumAction } from "@/app/actions";
 import { db } from "@/lib/database/db";
+import { payerActor } from "@/lib/actor-server";
 import { listExceptions } from "@/features/exceptions/service";
 import { demoScenariosLoaded } from "@/features/demo/scenarios";
 
@@ -19,12 +20,13 @@ const FILTERS = [
 export default async function ExceptionsPage({ searchParams }: { searchParams: Promise<{ show?: string }> }) {
   const { show = "open" } = await searchParams;
   const d = await db();
-  const all = await listExceptions(d);
+  const actor = await payerActor();
+  const all = await listExceptions(d, actor.workspaceId ?? null);
   const rows = show === "all" ? all : show === "open"
     ? all.filter((e) => !["resolved", "closed"].includes(e.status))
     : all.filter((e) => e.status === show);
   const open = all.filter((e) => !["resolved", "closed"].includes(e.status));
-  const demoLoaded = await demoScenariosLoaded(d);
+  const demoLoaded = actor.isDemo ? await demoScenariosLoaded(d) : false;
 
   return (
     <>
@@ -42,14 +44,14 @@ export default async function ExceptionsPage({ searchParams }: { searchParams: P
       </div>
 
       <div className="mb-6 grid gap-4 lg:grid-cols-2">
-        <Card title="Scan Aevum for missed payments" description="Reads tUSD8 Transfer logs into every registered supplier wallet. Finds payments whose hash never reached SettleDesk (sync failures) and money from unknown payers (unmatched). Read-only: it never sends anything.">
+        <Card title="Scan Aevum for missed payments" description="Reads tUSD8 Transfer logs into your registered supplier wallets. Finds payments whose hash never reached SettleDesk (sync failures) and money from unknown payers (unmatched). Read-only: it never sends anything.">
           <ActionForm action={scanAevumAction} submit="Scan Aevum now" variant="action" className="grid gap-2" />
         </Card>
-        <Card title="Demo exception scenarios" description="Loads labelled DEMO fixtures for overpayment, partial, duplicate, wrong recipient, failed, sync failure and unmatched. They run through the real reconciliation engine against a simulated chain, and are marked Demo everywhere.">
+        {actor.isDemo && <Card title="Demo exception scenarios" description="Loads labelled DEMO fixtures for overpayment, partial, duplicate, wrong recipient, failed, sync failure and unmatched. They run through the real reconciliation engine against a simulated chain, and are marked Demo everywhere.">
           {demoLoaded
             ? <p className="text-sm text-muted">Demo scenarios are loaded. Look for the <DemoTag /> tag.</p>
             : <ActionForm action={loadDemoScenariosAction} submit="Load demo scenarios" variant="secondary" className="grid gap-2" />}
-        </Card>
+        </Card>}
       </div>
 
       <div className="mb-3 flex flex-wrap gap-2">

@@ -1,9 +1,11 @@
 import { Card, DateTime, PageHeader, Table, Td } from "@/components/ui";
 import { db } from "@/lib/database/db";
+import { payerActor } from "@/lib/actor-server";
 import { listAudit } from "@/features/audit/service";
 
 export default async function AuditPage() {
-  const entries = await listAudit(await db(), { limit: 500 });
+  const actor = await payerActor();
+  const entries = await listAudit(await db(), actor.workspaceId ?? null, { limit: 500 });
   return (
     <>
       <PageHeader eyebrow="Controls" title="Audit trail" subtitle="Append-only. The database rejects any edit or deletion of these records." />

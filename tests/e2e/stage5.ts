@@ -31,8 +31,11 @@ try {
   await page.goto(`${BASE}/exceptions`);
   await setActor(page, "Maya Chen · Operator");
   await page.goto(`${BASE}/exceptions`);
-  await page.click('button:has-text("Load demo scenarios")');
-  await page.waitForTimeout(4000);
+  await page.waitForSelector("h1");
+  if (await page.locator('button:has-text("Load demo scenarios")').count()) { // already loaded when accounts.ts ran first
+    await page.click('button:has-text("Load demo scenarios")');
+    await page.waitForTimeout(4000);
+  }
   await check(page, "demo scenarios loaded", (async () => (await has(page, /Loaded 7 labelled demo scenarios/)) || (await has(page, /Demo scenarios are loaded/)))());
 
   await page.goto(`${BASE}/exceptions`);
@@ -66,7 +69,8 @@ try {
 
   await page.click('a:has-text("DEMO-OVR-01")');
   await page.waitForURL(/\/invoices\//);
-  await check(page, "invoice is paid once the overpayment is resolved", has(page, /^Paid$/));
+  await check(page, "invoice is paid once the overpayment is resolved",
+    page.getByText(/^Paid$/).first().waitFor({ timeout: 15000 }).then(() => true, () => false));
 
   await page.goto(`${BASE}/exceptions?show=resolved`);
   await check(page, "resolved filter shows it", has(page, "Overpayment on DEMO-OVR-01"));

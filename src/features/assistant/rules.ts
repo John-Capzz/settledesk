@@ -85,7 +85,7 @@ export class RulesProvider implements AssistantProvider {
     }
 
     // Invoice references: match against real references rather than guessing a format.
-    const invoices = await listInvoices(ctx.q);
+    const invoices = await listInvoices(ctx.q, ctx.ws);
     const ref = invoices.map((i) => i.reference).sort((a, b) => b.length - a.length).find((r) => q.toLowerCase().includes(r.toLowerCase()));
     const refLike = q.match(/\b[A-Z]{2,}[-/]?\d[\w-]*\b/i)?.[0];
     if (ref || (refLike && /inv|invoice/i.test(q))) {

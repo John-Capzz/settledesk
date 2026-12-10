@@ -42,9 +42,9 @@ describe.skipIf(!BASE)("postgres.js driver against real Postgres", () => {
   it("runs the full demo exception scenarios through the real services", async () => {
     const d = dbs[0]!;
     expect(await loadDemoScenarios(d)).toHaveLength(7);
-    expect((await listExceptions(d, { open: true })).length).toBeGreaterThanOrEqual(7);
-    expect((await findInvoiceByReference(d, "DEMO-PART-01"))?.status).toBe("partially_paid");
-    expect((await findInvoiceByReference(d, "DEMO-SYNC-01"))?.status).toBe("paid");
+    expect((await listExceptions(d, null, { open: true })).length).toBeGreaterThanOrEqual(7);
+    expect((await findInvoiceByReference(d, "DEMO-PART-01", null))?.status).toBe("partially_paid");
+    expect((await findInvoiceByReference(d, "DEMO-SYNC-01", null))?.status).toBe("paid");
   });
 
   it("keeps the audit log append-only", async () => {
@@ -53,7 +53,7 @@ describe.skipIf(!BASE)("postgres.js driver against real Postgres", () => {
   });
 
   it("answers assistant questions from Postgres records", async () => {
-    const a = await new RulesProvider().answer("Why isn't DEMO-PART-01 reconciled?", { q: dbs[0]! });
+    const a = await new RulesProvider().answer("Why isn't DEMO-PART-01 reconciled?", { q: dbs[0]!, ws: null });
     expect(a.text).toMatch(/1\.20 tUSD8 is still outstanding/);
   });
 });

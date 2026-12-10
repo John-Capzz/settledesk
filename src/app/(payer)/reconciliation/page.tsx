@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { Addr, Badge, Card, DateTime, DemoTag, Money, PageHeader, Stat, Table, Td, TxLink } from "@/components/ui";
 import { db } from "@/lib/database/db";
+import { payerActor } from "@/lib/actor-server";
 import { listReconciliation } from "@/features/reconciliation/queries";
 
 export default async function ReconciliationPage() {
   const q = await db();
-  const rows = await listReconciliation(q);
+  const actor = await payerActor();
+  const rows = await listReconciliation(q, actor.workspaceId ?? null);
   const count = (o: string) => rows.filter((r) => r.outcome === o).length;
   return (
     <>

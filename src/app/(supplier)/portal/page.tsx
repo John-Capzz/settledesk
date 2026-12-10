@@ -14,7 +14,7 @@ export default async function SupplierPortal() {
   const q = await db();
   const supplierId = actor.supplierId!;
   const [s, wallets, all, attempts] = await Promise.all([
-    getSupplier(q, supplierId), listWallets(q, supplierId), listInvoices(q, { supplierId }), listAttempts(q, { supplierId }),
+    getSupplier(q, supplierId, actor.workspaceId ?? null), listWallets(q, supplierId), listInvoices(q, actor.workspaceId ?? null, { supplierId }), listAttempts(q, actor.workspaceId ?? null, { supplierId }),
   ]);
   const invoices = all.filter((i) => i.status !== "draft");
   const wallet = wallets.find((w) => w.status === "active");

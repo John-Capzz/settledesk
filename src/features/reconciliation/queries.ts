@@ -21,8 +21,8 @@ export interface ReconciliationRow {
   source: string | null;
 }
 
-export async function listReconciliation(q: Queryable, f: { invoiceId?: string } = {}): Promise<ReconciliationRow[]> {
-  const p: unknown[] = [];
+export async function listReconciliation(q: Queryable, ws: string | null, f: { invoiceId?: string } = {}): Promise<ReconciliationRow[]> {
+  const p: unknown[] = [ws];
   if (f.invoiceId) p.push(f.invoiceId);
   return q.query<ReconciliationRow>(`
     select r.id, r.outcome, r.explanation, r.expected_amount::text, r.received_amount::text, r.applied_amount::text, r.excess_amount::text,
@@ -32,6 +32,6 @@ export async function listReconciliation(q: Queryable, f: { invoiceId?: string }
     left join verified_transfers t on t.id = r.verified_transfer_id
     left join payment_attempts a on a.id = r.payment_attempt_id
     left join invoices i on i.id = r.invoice_id
-    ${f.invoiceId ? "where r.invoice_id = $1" : ""}
+    where ($1::uuid is null or r.workspace_id = $1) ${f.invoiceId ? "and r.invoice_id = $2" : ""}
     order by r.created_at desc`, p);
 }

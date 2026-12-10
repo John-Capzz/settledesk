@@ -22,7 +22,7 @@ proves, reconciles and explains the payment. Then a mismatch, and how it's handl
 the right wallet, is the invoice settled, who approved it? A wallet saying *sent* isn't an answer. SettleDesk only trusts
 what the chain confirms."
 
-**0:20 Overview (20 s).** Point at the demo-journey checklist: "the app tells you the next step." Totals are queries over
+**0:20 Overview (20 s).** Point at the Demo guide card (or, in your own account, the Getting started checklist): "the app tells you the next step." Totals are queries over
 records; demo data is tagged *Demo*.
 
 **0:40 Supplier + approved wallet (40 s).** Suppliers → Add supplier: *GlobalParts Ltd*, paste the supplier wallet.

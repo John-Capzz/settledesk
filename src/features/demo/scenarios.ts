@@ -6,7 +6,7 @@
  * (keccak of a label) and are never linked to the explorer or presented as Aevum evidence.
  */
 import { encodeAbiParameters, keccak256, pad, toHex, TransactionNotFoundError, TransactionReceiptNotFoundError, type Hex, type Log } from "viem";
-import { DEMO_ACTORS } from "@/lib/actor";
+import { DEMO_ACTORS, DEMO_WORKSPACE_ID } from "@/lib/actor";
 import type { Db } from "@/lib/database/driver";
 import { TRANSFER_TOPIC, TUSD8_ADDRESS } from "@/lib/chain/aevum";
 import { DomainError } from "@/lib/errors";
@@ -50,7 +50,7 @@ function fixtureChain() {
 const fixtureHash = (label: string) => keccak256(toHex(`settledesk-demo-fixture:${label}`));
 
 export async function demoScenariosLoaded(db: Db): Promise<boolean> {
-  return (await db.query(`select 1 from suppliers where is_demo and name = 'Harbor Logistics BV'`)).length > 0;
+  return (await db.query(`select 1 from suppliers where is_demo and name = 'Harbor Logistics BV' and workspace_id = $1`, [DEMO_WORKSPACE_ID])).length > 0;
 }
 
 export async function loadDemoScenarios(db: Db): Promise<string[]> {
@@ -116,7 +116,7 @@ export async function loadDemoScenarios(db: Db): Promise<string[]> {
   // 7. Unmatched: money arrives at the supplier from an unknown payer
   logs.push({ transactionHash: fixtureHash("unmatched"), logIndex: 0, blockNumber: 900_020n, blockHash: BH, args: { from: OUTSIDER, to: WALLET, value: 350_000n } });
 
-  await scanSupplierTransfers(db, reader, { isDemo: true, fromBlock: 900_000n });
+  await scanSupplierTransfers(db, reader, { isDemo: true, fromBlock: 900_000n, workspaceId: DEMO_WORKSPACE_ID });
   done.push("Sync failure: DEMO-SYNC-01 recovered from chain evidence by the scanner");
   done.push("Unmatched transfer: 0.35 received by Harbor Logistics from an unknown payer");
   return done;

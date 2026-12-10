@@ -98,9 +98,10 @@ const SELECT_EXC = `select e.*, i.reference as invoice_reference, s.name as supp
 
 const SEVERITY_ORDER = `case e.severity when 'critical' then 0 when 'high' then 1 when 'medium' then 2 else 3 end`;
 
-export async function listExceptions(q: Queryable, f: { status?: string; open?: boolean; invoiceId?: string } = {}): Promise<ExceptionRow[]> {
+export async function listExceptions(q: Queryable, ws: string | null, f: { status?: string; open?: boolean; invoiceId?: string } = {}): Promise<ExceptionRow[]> {
   const where: string[] = [];
   const p: unknown[] = [];
+  if (ws) { p.push(ws); where.push(`e.workspace_id = $${p.length}`); }
   if (f.open) where.push(`e.status in ('open','investigating','awaiting_action')`);
   if (f.status) { p.push(f.status); where.push(`e.status = $${p.length}`); }
   if (f.invoiceId) { p.push(f.invoiceId); where.push(`e.invoice_id = $${p.length}`); }
@@ -108,9 +109,10 @@ export async function listExceptions(q: Queryable, f: { status?: string; open?: 
     order by (e.status in ('resolved','closed')), ${SEVERITY_ORDER}, e.created_at desc`, p);
 }
 
-export async function getException(q: Queryable, idOrRef: string): Promise<ExceptionRow | undefined> {
+export async function getException(q: Queryable, idOrRef: string, ws: string | null = null): Promise<ExceptionRow | undefined> {
   const byId = z.string().uuid().safeParse(idOrRef).success;
-  return (await q.query<ExceptionRow>(`${SELECT_EXC} where ${byId ? "e.id = $1" : "upper(e.reference) = upper($1)"}`, [idOrRef]))[0];
+  return (await q.query<ExceptionRow>(`${SELECT_EXC} where ${byId ? "e.id = $1" : "upper(e.reference) = upper($1)"}
+    and ($2::uuid is null or e.workspace_id = $2)`, [idOrRef, ws]))[0];
 }
 
 export async function listNotes(q: Queryable, exceptionId: string): Promise<ExceptionNote[]> {
@@ -136,7 +138,8 @@ export async function changeExceptionStatus(db: Db, actor: Actor, id: string, to
   const body = note?.trim() ?? "";
   return db.tx(async (q) => {
     const [e] = await q.query<{ id: string; reference: string; status: ExceptionStatus; type: ExceptionType; invoice_id: string | null }>(
-      `select id, reference, status, type, invoice_id from exceptions where id = $1 for update`, [id]);
+      `select id, reference, status, type, invoice_id from exceptions where id = $1 and ($2::uuid is null or workspace_id = $2) for update`,
+      [id, actor.workspaceId ?? null]);
     if (!e) throw new DomainError("Exception not found.", "not_found");
     if (!TRANSITIONS[e.status].includes(to)) throw new DomainError(`Can't move ${e.reference} from ${e.status.replace(/_/g, " ")} to ${to.replace(/_/g, " ")}.`);
     const finalising = to === "resolved" || to === "closed";
@@ -163,7 +166,7 @@ export async function addExceptionNote(db: Db, actor: Actor, id: string, note: s
   const body = note?.trim() ?? "";
   if (body.length < 3) throw new DomainError("Note is empty.");
   return db.tx(async (q) => {
-    const [e] = await q.query<{ reference: string }>(`select reference from exceptions where id = $1`, [id]);
+    const [e] = await q.query<{ reference: string }>(`select reference from exceptions where id = $1 and ($2::uuid is null or workspace_id = $2)`, [id, actor.workspaceId ?? null]);
     if (!e) throw new DomainError("Exception not found.", "not_found");
     await q.query(`insert into exception_notes (exception_id, author_id, body) values ($1,$2,$3)`, [id, actor.id || null, body]);
     await q.query(`update exceptions set updated_at = now() where id = $1`, [id]);

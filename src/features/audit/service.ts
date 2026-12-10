@@ -30,10 +30,13 @@ export async function recordAudit(
 
 export async function listAudit(
   q: Queryable,
+  ws: string | null,
   f: { entityType?: string; entityIds?: string[]; limit?: number } = {},
 ): Promise<AuditEntry[]> {
   const where: string[] = [];
   const params: unknown[] = [];
+  // Audit rows are append-only, so the workspace is derived from the entity they describe.
+  if (ws) { params.push(ws); where.push(`entity_workspace(entity_type, entity_id) = $${params.length}`); }
   if (f.entityType) { params.push(f.entityType); where.push(`entity_type = $${params.length}`); }
   if (f.entityIds?.length) { params.push(f.entityIds); where.push(`entity_id = any($${params.length})`); }
   params.push(f.limit ?? 200);

@@ -23,7 +23,7 @@ describe("supplier → wallet → invoice → approval", () => {
     const s = await createSupplier(db, operator, { name: "GlobalParts Ltd", country: "Germany", contactEmail: "ap@globalparts.example" });
     supplierId = s.id;
     expect(s.reference).toMatch(/^SUP-\d{4}$/);
-    const audit = await listAudit(db, { entityIds: [s.id] });
+    const audit = await listAudit(db, null, { entityIds: [s.id] });
     expect(audit.map((a) => a.action)).toContain("supplier.created");
   });
 
@@ -70,7 +70,7 @@ describe("supplier → wallet → invoice → approval", () => {
     const wallets = await listWallets(db, supplierId);
     expect(wallets.filter((w) => w.status === "active").map((w) => w.address)).toEqual([W2]);
     expect(wallets.find((w) => w.address === W1)!.status).toBe("revoked");
-    const actions = (await listAudit(db, { entityIds: [supplierId] })).map((a) => a.action);
+    const actions = (await listAudit(db, null, { entityIds: [supplierId] })).map((a) => a.action);
     expect(actions).toContain("supplier.wallet_changed");
   });
 

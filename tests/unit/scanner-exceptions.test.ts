@@ -75,7 +75,7 @@ describe("chain scanner", () => {
     const inv = (await getInvoice(db, id))!;
     expect(inv.status).toBe("paid");
     expect(inv.settled_amount).toBe("1000000");
-    const ex = await listExceptions(db, { invoiceId: id });
+    const ex = await listExceptions(db, null, { invoiceId: id });
     expect(ex.map((e) => e.type)).toEqual(["application_sync_failure"]);
     const audit = await db.query<{ action: string }>(`select action from audit_logs where entity_id=$1 and action='payment.sync_recovered'`, [id]);
     expect(audit).toHaveLength(1);
@@ -85,7 +85,7 @@ describe("chain scanner", () => {
     chainTransfer(STRANGER, SUPPLIER, 777_000n, 4100n);
     const r = await scanSupplierTransfers(db, reader, { fromBlock: 4050n });
     expect(r.unmatched).toBe(1);
-    const ex = (await listExceptions(db)).filter((e) => e.type === "unmatched_transfer");
+    const ex = (await listExceptions(db, null)).filter((e) => e.type === "unmatched_transfer");
     expect(ex).toHaveLength(1);
     expect(ex[0]!.invoice_id).toBeNull();
     expect(ex[0]!.supplier_id).toBe(supplierId);
@@ -118,14 +118,14 @@ describe("chain scanner", () => {
 
 describe("exception workflow", () => {
   it("operator can investigate and add notes, but cannot resolve a blocking exception", async () => {
-    const ex = (await listExceptions(db)).find((e) => e.type === "unmatched_transfer")!;
+    const ex = (await listExceptions(db, null)).find((e) => e.type === "unmatched_transfer")!;
     await changeExceptionStatus(db, operator, ex.id, "investigating", "Emailed payer to ask what it was for");
     await addExceptionNote(db, operator, ex.id, "Payer says it was a deposit for next order");
     await expect(changeExceptionStatus(db, operator, ex.id, "resolved", "Deposit for PO-900, keep as credit")).rejects.toThrow(/Only an approver/);
   });
 
   it("resolution needs a real note; approver resolves; invalid transitions rejected", async () => {
-    const ex = (await listExceptions(db)).find((e) => e.type === "unmatched_transfer")!;
+    const ex = (await listExceptions(db, null)).find((e) => e.type === "unmatched_transfer")!;
     await expect(changeExceptionStatus(db, approver, ex.id, "resolved", "ok")).rejects.toThrow(/resolution note/);
     await changeExceptionStatus(db, approver, ex.id, "resolved", "Deposit for PO-900, recorded as supplier credit");
     await changeExceptionStatus(db, approver, ex.id, "closed", "Credit recorded in ERP, closing");
@@ -141,7 +141,7 @@ describe("exception workflow", () => {
     await attachTxHash(db, operator, plan.attemptId, t);
     await processAttempt(db, reader, plan.attemptId);
     expect((await getInvoice(db, id))!.status).toBe("exception");
-    const ex = (await listExceptions(db, { invoiceId: id }))[0]!;
+    const ex = (await listExceptions(db, null, { invoiceId: id }))[0]!;
     expect(ex.type).toBe("overpayment");
     await changeExceptionStatus(db, approver, ex.id, "resolved", "Supplier confirmed 0.50 held as credit against next invoice");
     const inv = (await getInvoice(db, id))!;

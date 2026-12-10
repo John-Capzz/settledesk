@@ -1,13 +1,15 @@
 import Link from "next/link";
 import { Badge, ButtonLink, Card, DemoTag, humanize, Money, PageHeader, Table, Td } from "@/components/ui";
 import { db } from "@/lib/database/db";
+import { payerActor } from "@/lib/actor-server";
 import { listInvoices, outstanding } from "@/features/invoices/service";
 
 const FILTERS = ["", "draft", "awaiting_approval", "approved", "awaiting_payment", "partially_paid", "paid", "exception", "cancelled"];
 
 export default async function InvoicesPage({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
   const { status } = await searchParams;
-  const invoices = await listInvoices(await db(), { status: FILTERS.includes(status ?? "") ? status || undefined : undefined });
+  const actor = await payerActor();
+  const invoices = await listInvoices(await db(), actor.workspaceId ?? null, { status: FILTERS.includes(status ?? "") ? status || undefined : undefined });
   return (
     <>
       <PageHeader eyebrow="Payables" title="Invoices" subtitle="What you owe. An invoice only becomes Paid when a payment is verified on Aevum and reconciled. Nobody can mark it paid by hand."

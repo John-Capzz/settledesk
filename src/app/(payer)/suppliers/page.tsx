@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { Addr, Badge, ButtonLink, Card, DemoTag, Money, PageHeader, Table, Td } from "@/components/ui";
 import { db } from "@/lib/database/db";
+import { payerActor } from "@/lib/actor-server";
 import { listSuppliers } from "@/features/suppliers/service";
 
 export default async function SuppliersPage() {
-  const suppliers = await listSuppliers(await db());
+  const actor = await payerActor();
+  const suppliers = await listSuppliers(await db(), actor.workspaceId ?? null);
   return (
     <>
       <PageHeader eyebrow="Counterparties" title="Suppliers" subtitle="Who you pay, and the one approved Aevum wallet each payment may go to."

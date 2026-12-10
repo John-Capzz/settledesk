@@ -77,4 +77,12 @@ https://settledesk-five.vercel.app (Vercel + Supabase Postgres, `GROQ_API_KEY` s
 `not_found` for an unknown hash and 400 for a malformed one; "Scan Aevum now" completes against live Aevum; the assistant
 answers via Groq (`openai/gpt-oss-120b`); action requests get the deterministic refusal; no client-side errors.
 Labelled demo exception scenarios loaded once on production (Exceptions → Load demo scenarios).
-Live in-app payment of INV-2026-001: **pending** (builder's wallet).
+Live in-app payments (LIVE, 2026-12-10, signed in the builder's browser wallet on https://settledesk-five.vercel.app).
+Both confirmed independently with `npm run verify-tx` on 2026-12-10 19:18 UTC:
+
+| Invoice | Tx | Block | Transfer (tUSD8 log) | SettleDesk result |
+|---|---|---|---|---|
+| INV-2026-002, 0.30 tUSD8 | `0xcbf86475f0a292565ee705b1282f5eca37fe69ea333912d062e4b54988213049` | 5,360,853 | 0.30 tUSD8, `0x2E80…3a14` → `0xDe86…760C` (approved wallet) | Exact; invoice Paid |
+| INV-2026-003, 0.10 tUSD8 | `0x8c76c4881c6ea538e5616752550ba8605a2f9677e22d9c3b88ddc358510471a4` | 5,361,111 | 0.05 tUSD8, same payer → same wallet | Partial; invoice Partially paid, 0.05 due |
+
+INV-2026-001 (created and submitted by the approver profile, so maker-checker blocked approval) was cancelled before these.

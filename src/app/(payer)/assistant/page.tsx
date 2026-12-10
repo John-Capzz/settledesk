@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { Card, Help, PageHeader, inputCls } from "@/components/ui";
 import { db } from "@/lib/database/db";
+import { payerActor } from "@/lib/actor-server";
 import { aevumClient } from "@/lib/chain/client";
 import { askAssistant, configuredProvider } from "@/features/assistant";
 import { EXAMPLES } from "@/features/assistant/rules";
@@ -33,7 +34,7 @@ export default async function AssistantPage({ searchParams }: { searchParams: Pr
   const { q = "" } = await searchParams;
   const question = q.trim();
   const mode = configuredProvider();
-  const answer = question ? await askAssistant(question, { q: await db(), chain: aevumClient() }) : null;
+  const answer = question ? await askAssistant(question, { q: await db(), ws: (await payerActor()).workspaceId ?? null, chain: aevumClient() }) : null;
 
   return (
     <>

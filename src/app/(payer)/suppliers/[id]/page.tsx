@@ -15,11 +15,11 @@ import { InviteSupplier } from "@/components/InviteSupplier";
 export default async function SupplierPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const q = await db();
-  const s = await getSupplier(q, id);
-  if (!s) notFound();
   const actor = await currentActor();
+  const s = await getSupplier(q, id, actor.workspaceId ?? null);
+  if (!s) notFound();
   const [wallets, invoices, attempts, audit] = await Promise.all([
-    listWallets(q, id), listInvoices(q, { supplierId: id }), listAttempts(q, { supplierId: id }), listAudit(q, { entityIds: [id] }),
+    listWallets(q, id), listInvoices(q, s.workspace_id, { supplierId: id }), listAttempts(q, s.workspace_id, { supplierId: id }), listAudit(q, null, { entityIds: [id] }),
   ]);
   const active = wallets.find((w) => w.status === "active");
   const owed = invoices.filter((i) => !["cancelled", "draft"].includes(i.status)).reduce((a, i) => a + outstanding(i), 0n);

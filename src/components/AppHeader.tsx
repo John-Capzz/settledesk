@@ -27,6 +27,7 @@ const MORE: NavItem[] = [
   { href: "/reconciliation", label: "Reconciliation", hint: "How each transfer matched an invoice", tour: "nav-reconciliation" },
   { href: "/assistant", label: "AI assistant", hint: "Ask questions about your data (read-only)", tour: "nav-assistant" },
   { href: "/audit", label: "Audit log", hint: "Append-only history of every action", tour: "nav-audit" },
+  { href: "/team", label: "Team", hint: "Your workspace members and teammate invites", tour: "nav-team" },
 ];
 const SUPPLIER_NAV: NavItem[] = [{ href: "/portal", label: "My invoices", hint: "Invoices and payments received" }];
 
@@ -209,7 +210,7 @@ function UserPanel({ user, onDone }: { user: HeaderUser; onDone?: () => void }) 
       {user.role !== "supplier" && (
         <button type="button" onClick={() => { onDone?.(); window.dispatchEvent(new Event("sd:tour")); }}
           className="rounded-xl px-3 py-2 text-left text-[13.5px] text-white/85 transition-colors hover:bg-white/10">
-          Take the tour
+          {user.isDemo ? "Show the demo guide" : "Take the tour"}
         </button>
       )}
       <form action={logOutAction}>

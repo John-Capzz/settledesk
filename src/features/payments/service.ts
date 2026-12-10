@@ -55,9 +55,9 @@ export interface PaymentPlan {
 const INFLIGHT = ["initiated", "submitted", "confirming"];
 const FINAL = ["confirmed", "reverted", "sync_recovered", "cancelled"];
 
-export async function getAttempt(q: { query: Db["query"] }, id: string): Promise<PaymentAttempt | undefined> {
+export async function getAttempt(q: { query: Db["query"] }, id: string, ws: string | null = null): Promise<PaymentAttempt | undefined> {
   if (!z.string().uuid().safeParse(id).success) return undefined;
-  return (await q.query<PaymentAttempt>(`select *, amount::text as amount from payment_attempts where id = $1`, [id]))[0];
+  return (await q.query<PaymentAttempt>(`select *, amount::text as amount from payment_attempts where id = $1 and ($2::uuid is null or workspace_id = $2)`, [id, ws]))[0];
 }
 
 /**
@@ -70,7 +70,7 @@ export async function preparePayment(
   if (!isAddress(input.payer ?? "", { strict: false })) throw new DomainError("Connect a valid wallet first.");
   const payer = getAddress(input.payer);
   return db.tx(async (q) => {
-    const inv = await getInvoice(q, invoiceId);
+    const inv = await getInvoice(q, invoiceId, actor.workspaceId ?? null);
     if (!inv) throw new DomainError("Invoice not found.", "not_found");
     await lockInvoice(q, invoiceId);
     const inflight = await q.query(`select 1 from payment_attempts where invoice_id = $1 and status = any($2)`, [invoiceId, INFLIGHT]);
@@ -117,7 +117,7 @@ export async function attachTxHash(db: Db, actor: Actor, attemptId: string, txHa
   if (!TX_HASH_RE.test(txHash)) throw new DomainError("Invalid transaction hash.");
   const hash = txHash.toLowerCase();
   await db.tx(async (q) => {
-    const a = await getAttempt(q, attemptId);
+    const a = await getAttempt(q, attemptId, actor.workspaceId ?? null);
     if (!a) throw new DomainError("Payment attempt not found.", "not_found");
     if (a.tx_hash === hash) return; // idempotent repeat
     if (a.tx_hash) throw new DomainError("This attempt already has a different transaction.");
@@ -137,7 +137,7 @@ export async function attachTxHash(db: Db, actor: Actor, attemptId: string, txHa
 
 export async function cancelAttempt(db: Db, actor: Actor, attemptId: string, reason: string): Promise<void> {
   await db.tx(async (q) => {
-    const a = await getAttempt(q, attemptId);
+    const a = await getAttempt(q, attemptId, actor.workspaceId ?? null);
     if (!a) throw new DomainError("Payment attempt not found.", "not_found");
     if (a.status !== "initiated") return; // has a hash or is final: nothing to cancel
     await q.query(`update payment_attempts set status='cancelled', error=$2, updated_at=now() where id=$1`, [attemptId, reason.slice(0, 500)]);

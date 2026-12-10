@@ -19,9 +19,10 @@ export interface PaymentAttemptRow {
   outcome: string | null;
 }
 
-export async function listAttempts(q: Queryable, f: { supplierId?: string; invoiceId?: string; limit?: number } = {}): Promise<PaymentAttemptRow[]> {
+export async function listAttempts(q: Queryable, ws: string | null, f: { supplierId?: string; invoiceId?: string; limit?: number } = {}): Promise<PaymentAttemptRow[]> {
   const where: string[] = [];
   const p: unknown[] = [];
+  if (ws) { p.push(ws); where.push(`a.workspace_id = $${p.length}`); }
   if (f.supplierId) { p.push(f.supplierId); where.push(`a.supplier_id = $${p.length}`); }
   if (f.invoiceId) { p.push(f.invoiceId); where.push(`a.invoice_id = $${p.length}`); }
   p.push(f.limit ?? 200);

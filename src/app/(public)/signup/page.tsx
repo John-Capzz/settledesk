@@ -7,7 +7,8 @@ import { Field } from "@/components/ui";
 import { signUpAction } from "@/app/actions";
 import { sessionUser } from "@/lib/actor-server";
 import { db } from "@/lib/database/db";
-import { inviteSupplierName } from "@/features/auth/service";
+import { inviteInfo } from "@/features/auth/service";
+import { ROLE_TITLE } from "@/lib/actor";
 
 export const metadata: Metadata = { title: "Sign up" };
 
@@ -20,20 +21,26 @@ export default async function SignupPage({ searchParams }: { searchParams: Promi
   const me = await sessionUser();
   if (me) redirect(me.role === "supplier" ? "/portal" : "/dashboard");
   const { invite } = await searchParams;
-  const supplier = invite ? await inviteSupplierName(await db(), invite) : null;
+  const info = invite ? await inviteInfo(await db(), invite) : null;
+  const supplier = info?.kind === "supplier" ? info.supplierName : null;
+  const team = info?.kind === "team" ? info : null;
 
   return (
     <AuthShell
-      title={supplier ? `Join as ${supplier}` : "Create your account"}
+      title={supplier ? `Join as ${supplier}` : team ? `Join ${team.workspaceName}` : "Create your account"}
       subtitle={supplier ? "You were invited to view your invoices and the payments you've received. The supplier view is read-only."
-        : invite ? <span className="text-neg">This invite link is invalid, used or expired. You can still sign up as finance staff.</span>
-        : "Free on QDay Aevum Testnet. It takes under a minute."}
+        : team ? `You were invited as ${ROLE_TITLE[team.role as "operator" | "approver"]}. You'll share this team's suppliers, invoices and payments.`
+        : invite ? <span className="text-neg">This invite link is invalid, used or expired. You can still create your own workspace.</span>
+        : "Free on QDay Aevum Testnet. You get your own private workspace, starting empty."}
       footer={<>Already have an account? <Link href="/login" className="font-medium text-action hover:underline">Log in</Link></>}>
-      <ActionForm action={signUpAction} submit="Create account" variant="action" className="grid gap-4" hidden={supplier && invite ? { invite } : undefined}>
+      <ActionForm action={signUpAction} submit="Create account" variant="action" className="grid gap-4" hidden={info && invite ? { invite } : undefined}>
         <Field label="Full name" name="name" autoComplete="name" required placeholder="Alex Morgan" />
         <Field label="Work email" name="email" type="email" autoComplete="email" required placeholder="you@company.com" />
         <Field label="Password" name="password" type="password" autoComplete="new-password" required minLength={8} hint="At least 8 characters." />
-        {!supplier && (
+        {!info && (
+          <Field label="Company name" name="company" autoComplete="organization" placeholder="Apex Imports" hint="Optional. Names your workspace; invite teammates into it later." />
+        )}
+        {!info && (
           <fieldset className="grid gap-2">
             <legend className="mb-1.5 text-sm font-medium text-text">Your role</legend>
             {ROLES.map((r, i) => (

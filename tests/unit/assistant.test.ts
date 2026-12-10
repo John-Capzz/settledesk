@@ -13,7 +13,7 @@ beforeAll(async () => { db = await createTestDb(); await loadDemoScenarios(db); 
 afterAll(async () => { await db.close(); });
 
 const rules = new RulesProvider();
-const ctx = () => ({ q: db });
+const ctx = () => ({ q: db, ws: null });
 
 describe("tool surface", () => {
   it("exposes only read tools", () => {

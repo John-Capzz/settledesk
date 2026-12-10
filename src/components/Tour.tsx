@@ -21,13 +21,28 @@ function steps(role: string, name: string): Step[] {
   ];
 }
 
+/** The guided demo for "Try the demo": tells the visitor what to do, in order, in the shared demo workspace. */
+function demoSteps(role: string): Step[] {
+  const me = role === "approver" ? "Daniel, the approver" : "Maya, the finance operator";
+  return [
+    { title: "Welcome to the SettleDesk demo", body: `You're ${me} at Apex Imports, paying the supplier GlobalParts Ltd in tUSD8 on QDay Aevum Testnet. This is a shared sandbox with test data. Here's a two-minute demo you can try yourself.` },
+    { target: "nav-invoices", title: "1. Create an invoice as Maya", body: "Open Invoices, choose New invoice, pick GlobalParts Ltd and enter a small amount such as 0.50. Leave the number blank; it gets the next one in the series. Then choose Submit for approval." },
+    { target: "user-menu", title: "2. Switch to Daniel and approve", body: "Open this menu and switch to Daniel (approver). His dashboard lists the invoice under 'Waiting for your approval'. Maker-checker: Maya can't approve her own invoice." },
+    { target: "nav-payments", title: "3. Pay and verify", body: "Back as Maya, Review & pay sends tUSD8 from your own browser wallet on Aevum Testnet. SettleDesk then confirms the transfer on-chain itself. No wallet? Payments shows transfers that were already verified." },
+    { target: "nav-exceptions", title: "4. See what goes wrong", body: "In the Exception centre, Load demo scenarios adds overpayment, duplicate, wrong-wallet and unmatched cases, tagged Demo, with the evidence and a recommended action." },
+    { target: "nav-more", title: "5. Ask and audit", body: "The AI assistant answers questions such as \"Why isn't DEMO-PART-01 reconciled?\" and can't change anything. The audit log records every step you took." },
+    { target: "user-menu", title: "Your own workspace", body: "The Demo guide on the dashboard repeats these steps. When you're ready, sign up: your own workspace starts empty and only your team can see it." },
+  ];
+}
+
 const visible = (el: Element | null): el is HTMLElement => !!el && (el as HTMLElement).offsetParent !== null && el.getBoundingClientRect().width > 0;
 
-export function Tour({ userId, role, name, autoStart }: { userId: string; role: string; name: string; autoStart: boolean }) {
-  const key = `sd_tour_v1_${userId}`;
+export function Tour({ userId, role, name, autoStart, demo = false }: { userId: string; role: string; name: string; autoStart: boolean; demo?: boolean }) {
+  // Demo visitors share Maya/Daniel, so the demo guide is remembered per browser rather than per profile.
+  const key = demo ? "sd_demo_guide_v1" : `sd_tour_v1_${userId}`;
   const [i, setI] = useState<number | null>(null);
   const [rect, setRect] = useState<DOMRect | null>(null);
-  const list = useMemo(() => steps(role, name), [role, name]);
+  const list = useMemo(() => (demo ? demoSteps(role) : steps(role, name)), [demo, role, name]);
 
   useEffect(() => {
     const start = () => setI(0);

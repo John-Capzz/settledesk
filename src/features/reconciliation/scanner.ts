@@ -11,7 +11,7 @@
  * Only blocks with MIN_CONFIRMATIONS are scanned. Idempotent: re-scanning a range creates nothing new.
  */
 import { getAbiItem, getAddress, type Address, type Hex, type PublicClient } from "viem";
-import { SYSTEM_ACTOR, type Actor } from "@/lib/actor";
+import { DEMO_WORKSPACE_ID, SYSTEM_ACTOR, type Actor } from "@/lib/actor";
 import type { Db } from "@/lib/database/driver";
 import { AEVUM_CHAIN_ID, erc20Abi, MAX_LOG_RANGE, MIN_CONFIRMATIONS, TUSD8_ADDRESS } from "@/lib/chain/aevum";
 import type { ChainReader, TxEvidence } from "@/lib/chain/verify";
@@ -65,16 +65,24 @@ export interface ScanReport {
   skipped?: string;
 }
 
-export async function scanSupplierTransfers(db: Db, reader: LogReader, opts: { isDemo?: boolean; fromBlock?: bigint; actor?: Actor } = {}): Promise<ScanReport> {
+/**
+ * Scans the wallets of one workspace (opts.workspaceId, normally the signed-in user's), or of every workspace
+ * when omitted (system jobs and tests). Each workspace keeps its own cursor.
+ */
+export async function scanSupplierTransfers(db: Db, reader: LogReader,
+  opts: { isDemo?: boolean; fromBlock?: bigint; actor?: Actor; workspaceId?: string } = {}): Promise<ScanReport> {
   const actor = opts.actor ?? SYSTEM_ACTOR;
-  const wallets = await db.query<{ address: string; supplier_id: string; is_demo: boolean; created_at: string }>(
-    `select w.address, w.supplier_id, s.is_demo, w.created_at from supplier_wallets w join suppliers s on s.id = w.supplier_id
-     where s.is_demo = $1`, [opts.isDemo ?? false]);
+  const ws = opts.workspaceId ?? null;
+  const wallets = await db.query<{ address: string; supplier_id: string; is_demo: boolean; created_at: string; workspace_id: string }>(
+    `select w.address, w.supplier_id, s.is_demo, w.created_at, s.workspace_id from supplier_wallets w join suppliers s on s.id = w.supplier_id
+     where s.is_demo = $1 and ($2::uuid is null or s.workspace_id = $2)`, [opts.isDemo ?? false, ws]);
   const head = await reader.getBlockNumber();
   const safeHead = head - (MIN_CONFIRMATIONS - 1n);
   if (!wallets.length) return { fromBlock: "-", toBlock: safeHead.toString(), logs: 0, alreadyKnown: 0, attemptsFinalised: 0, syncRecovered: 0, unmatched: 0, skipped: "No supplier wallets registered" };
 
-  const cursorKey = opts.isDemo ? `${CURSOR}:demo` : CURSOR;
+  // The demo workspace (and an all-workspace scan) keeps the original cursor; other workspaces get their own.
+  const base = ws && ws !== DEMO_WORKSPACE_ID ? `${CURSOR}:ws:${ws}` : CURSOR;
+  const cursorKey = opts.isDemo ? `${base}:demo` : base;
   const [cur] = await db.query<{ last_block: string }>(`select last_block::text from scan_cursors where key = $1`, [cursorKey]);
   let from: bigint;
   if (opts.fromBlock !== undefined) from = opts.fromBlock;
@@ -106,7 +114,7 @@ export async function scanSupplierTransfers(db: Db, reader: LogReader, opts: { i
 
 async function handleLog(
   db: Db, reader: LogReader, actor: Actor, log: TransferLog,
-  byAddr: Map<string, { supplier_id: string; is_demo: boolean }>, report: ScanReport,
+  byAddr: Map<string, { supplier_id: string; is_demo: boolean; workspace_id: string }>, report: ScanReport,
 ) {
   const hash = log.transactionHash.toLowerCase();
   const known = await db.query(`select 1 from verified_transfers where chain_id = $1 and tx_hash = $2 and log_index = $3`, [AEVUM_CHAIN_ID, hash, log.logIndex]);
@@ -136,8 +144,8 @@ async function handleLog(
     const candidates = await q.query<{ id: string; invoice_id: string; supplier_id: string; recipient_address: string; status: string; is_demo: boolean }>(
       `select id, invoice_id, supplier_id, recipient_address, status, is_demo from payment_attempts
        where tx_hash is null and status in ('initiated','cancelled') and lower(recipient_address) = lower($1)
-         and lower(payer_address) = lower($2) and amount = $3
-       order by created_at desc`, [transfer.to, transfer.from, transfer.value]);
+         and lower(payer_address) = lower($2) and amount = $3 and workspace_id = $4
+       order by created_at desc`, [transfer.to, transfer.from, transfer.value, wallet.workspace_id]);
     if (candidates.length === 1) {
       const c = candidates[0]!;
       const ev: TxEvidence = {
@@ -175,9 +183,9 @@ async function handleLog(
       ? `Matches ${candidates.length} unsent payment attempts equally well, so it can't be assigned automatically.`
       : `No payment attempt in SettleDesk matches this transfer (payer ${transfer.from}, ${formatToken(transfer.value)}).`;
     const [res] = await q.query<{ id: string }>(
-      `insert into reconciliation_results (verified_transfer_id, outcome, received_amount, explanation, details, is_demo)
-       values ($1,'unmatched',$2,$3,$4,$5) on conflict do nothing returning id`,
-      [vt, transfer.value, `${formatToken(transfer.value)} arrived at a supplier wallet. ${explanation} Kept for manual review.`, JSON.stringify(evidence), wallet.is_demo]);
+      `insert into reconciliation_results (verified_transfer_id, outcome, received_amount, explanation, details, is_demo, workspace_id)
+       values ($1,'unmatched',$2,$3,$4,$5,$6) on conflict do nothing returning id`,
+      [vt, transfer.value, `${formatToken(transfer.value)} arrived at a supplier wallet. ${explanation} Kept for manual review.`, JSON.stringify(evidence), wallet.is_demo, wallet.workspace_id]);
     await openException(q, actor, {
       type: "unmatched_transfer", severity: "medium", title: `Unmatched ${formatToken(transfer.value)} received by supplier wallet`,
       description: `${explanation} It may be a payment made outside SettleDesk, a payment for a different invoice, or unrelated.`,
