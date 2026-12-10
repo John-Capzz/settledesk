@@ -5,9 +5,9 @@ import { createTeamInviteAction } from "@/app/actions";
 import { btn, inputCls } from "./ui";
 
 /** Creates a one-time invite link that adds a teammate to the current workspace with the chosen role. */
-export function InviteTeammate() {
+export function InviteTeammate({ canInviteApprover = true }: { canInviteApprover?: boolean }) {
   const [state, act, pending] = useActionState(createTeamInviteAction, {});
-  const [role, setRole] = useState<"approver" | "operator">("approver");
+  const [role, setRole] = useState<"approver" | "operator">(canInviteApprover ? "approver" : "operator");
   const [copied, setCopied] = useState(false);
   const url = state.link && typeof window !== "undefined" ? `${window.location.origin}${state.link}` : state.link;
   return (
@@ -16,7 +16,7 @@ export function InviteTeammate() {
         <label className="grid gap-1.5 text-sm font-medium text-text">
           Their role
           <select value={role} onChange={(e) => setRole(e.target.value as "approver" | "operator")} className={`${inputCls} w-56`} name="role">
-            <option value="approver">Finance approver</option>
+            {canInviteApprover && <option value="approver">Finance approver</option>}
             <option value="operator">Finance operator</option>
           </select>
         </label>

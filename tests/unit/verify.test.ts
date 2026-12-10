@@ -84,3 +84,18 @@ describe("verifyTransaction", () => {
     expect((await verifyTransaction(reader(), "0x123")).status).toBe("not_found");
   });
 });
+
+describe("verifyTransaction: stalled RPC", () => {
+  it("reports rpc_error (unknown), never not_found or failed, when the pending lookup stalls", async () => {
+    const stalled: ChainReader = {
+      getChainId: async () => 44005,
+      getBlockNumber: async () => 1n,
+      async getTransactionReceipt({ hash }) { throw new TransactionReceiptNotFoundError({ hash }); },
+      getTransaction: () => new Promise(() => {}), // the node never answers
+    };
+    const t0 = Date.now();
+    const ev = await verifyTransaction(stalled, "0x" + "ab".repeat(32), { pendingLookupTimeoutMs: 50 });
+    expect(ev.status).toBe("rpc_error");
+    expect(Date.now() - t0).toBeLessThan(2000);
+  });
+});

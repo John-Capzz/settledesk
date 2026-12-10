@@ -161,6 +161,12 @@ export async function createTeamInvite(q: Queryable, actor: Actor, role: string 
   if (actor.role === "supplier" || actor.role === "viewer" || !actor.workspaceId) throw new DomainError("Only finance staff can invite teammates.", "forbidden");
   if (actor.isDemo) throw new DomainError("Invites are turned off in the shared demo. Sign up to build your own team.", "forbidden");
   if (role !== "operator" && role !== "approver") throw new DomainError("Choose the teammate's role.");
+  // Maker-checker: an operator could otherwise invite a second identity of their own as approver. Once the workspace
+  // has an approver, only an approver can add another; an operator can invite only the first one.
+  if (role === "approver" && actor.role !== "approver" && actor.role !== "admin") {
+    const [has] = await q.query(`select 1 from profiles where workspace_id = $1 and role in ('approver','admin') limit 1`, [actor.workspaceId]);
+    if (has) throw new DomainError("This workspace already has an approver. Ask an approver to invite another one.", "forbidden");
+  }
   const token = newToken();
   await q.query(`insert into supplier_invites (token_hash, created_by, expires_at, kind, role, workspace_id) values ($1, $2, $3, 'team', $4, $5)`,
     [sha256(token), actor.id, new Date(Date.now() + INVITE_DAYS * 864e5).toISOString(), role, actor.workspaceId]);

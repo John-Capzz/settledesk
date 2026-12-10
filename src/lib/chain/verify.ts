@@ -96,10 +96,21 @@ export function extractTokenTransfers(logs: readonly Log[], token: Address = TUS
   return out;
 }
 
+/** Upper bound for the "is it pending?" lookup after a receipt is not found. */
+export const PENDING_LOOKUP_TIMEOUT_MS = 12_000;
+
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  let t: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([
+    p.finally(() => clearTimeout(t)),
+    new Promise<never>((_, reject) => { t = setTimeout(() => reject(new Error(`No answer from the RPC within ${ms / 1000} s`)), ms); }),
+  ]);
+}
+
 export async function verifyTransaction(
   client: ChainReader,
   txHash: string,
-  opts: { token?: Address; expectedChainId?: number; minConfirmations?: bigint } = {},
+  opts: { token?: Address; expectedChainId?: number; minConfirmations?: bigint; pendingLookupTimeoutMs?: number } = {},
 ): Promise<TxEvidence> {
   const token = opts.token ?? TUSD8_ADDRESS;
   const expectedChainId = opts.expectedChainId ?? AEVUM_CHAIN_ID;
@@ -120,7 +131,10 @@ export async function verifyTransaction(
     } catch (e) {
       if (!(e instanceof TransactionReceiptNotFoundError)) throw e;
       try {
-        await client.getTransaction({ hash: txHash as Hex });
+        // Observed 2026-12-10: the Aevum RPC can stall on eth_getTransactionByHash for a hash it doesn't know, and
+        // viem's retries then take ~90 s. Cap this lookup so a check returns well inside a serverless request; a
+        // timeout is reported as rpc_error (status unknown), never as failed or not found.
+        await withTimeout(client.getTransaction({ hash: txHash as Hex }), opts.pendingLookupTimeoutMs ?? PENDING_LOOKUP_TIMEOUT_MS);
         return { ...base, status: "pending" };
       } catch (e2) {
         if (e2 instanceof TransactionNotFoundError) return { ...base, status: "not_found" };

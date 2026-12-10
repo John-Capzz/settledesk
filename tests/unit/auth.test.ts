@@ -154,6 +154,16 @@ describe("private workspaces", () => {
     expect((await listAudit(db, ws)).map((a) => a.action)).toContain("supplier.created");
   });
 
+  it("lets an operator invite only the first approver; after that only approvers invite approvers", async () => {
+    const op = await signUp(db, { name: "Owen Op", email: "owen@example.com", password: "owen-pass-1", role: "operator" });
+    const first = await createTeamInvite(db, op, "approver");
+    const ap = await signUp(db, { name: "Ava Ap", email: "ava@example.com", password: "ava-pass-1", invite: first });
+    expect(ap).toMatchObject({ role: "approver", workspaceId: op.workspaceId });
+    await expect(createTeamInvite(db, op, "approver")).rejects.toThrow(/already has an approver/);
+    expect(await createTeamInvite(db, op, "operator")).toBeTruthy();
+    expect(await createTeamInvite(db, ap, "approver")).toBeTruthy();
+  });
+
   it("keeps invites out of the shared demo", async () => {
     const maya = await demoProfile(db, "operator");
     await expect(createTeamInvite(db, maya, "approver")).rejects.toThrow(/turned off in the shared demo/);

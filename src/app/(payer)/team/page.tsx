@@ -27,7 +27,10 @@ export default async function TeamPage() {
             : approvers === 0 || (approvers === 1 && actor.role === "approver" && members.filter((m) => m.role === "operator").length === 0)
               ? "Maker-checker: the person who prepares an invoice can't approve it. Invite a second person so invoices can be approved."
               : "Create a one-time link. Whoever opens it signs up straight into this workspace with the role you pick."}>
-          {actor.isDemo ? null : <InviteTeammate />}
+          {actor.isDemo ? null : <InviteTeammate canInviteApprover={approvers === 0 || actor.role === "approver" || actor.role === "admin"} />}
+          {!actor.isDemo && approvers > 0 && actor.role === "operator" && (
+            <p className="mt-3 text-xs text-muted">Only an approver can invite another approver, so an operator can&apos;t create a second identity to approve their own invoices.</p>
+          )}
         </Card>
         <Card title={`Members (${members.length})`} padded={false}>
           <Table head={["Name", "Role", "Email", "Joined"]} empty="No members yet.">
